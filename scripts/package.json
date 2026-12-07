@@ -1,0 +1,9 @@
+{
+  "name": "numerical-run-build",
+  "private": true,
+  "description": "Build-time helpers: precompiled (bytecode) Pyodide wheels + stdlib for the Python kernel",
+  "type": "module",
+  "dependencies": {
+    "pyodide": "314.0.8"
+  }
+}

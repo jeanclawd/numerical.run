@@ -17,6 +17,7 @@ sed -e "s|__V__|$V|g" \
     -e "s|__FIGRENDER__|/numerical/runtime/figrender.mjs|g" \
     -e "s|__MONACO__|/numerical/monaco|g" \
     -e "s|__PYODIDE__|https://cdn.jsdelivr.net/pyodide/v314.0.8/full/|g" \
+    -e "s|__PYC__|/numerical/pyc/|g" \
     "$SRC/index.html" > "$DEST/index.html"
 cp "$SRC/app.js" "$SRC/kernel.js" "$SRC/nbmd.js" "$SRC/md.js" "$SRC/render.js" "$SRC/importers.js" "$DEST/"
 cp "$SRC/pykernel.js" "$SRC/pyworker.js" "$SRC/nr.py" "$DEST/"     # Python kernel (Pyodide from jsDelivr)
@@ -37,6 +38,9 @@ fi
 cp "$RUNTIME_SRC/runmat_wasm_web.js" "$RUNTIME_SRC/runmat_wasm_web_bg.wasm" "$DEST/runtime/"
 cp "$SRC/../host/figrender.mjs" "$DEST/runtime/figrender.mjs" 2>/dev/null \
   || cp "$RUNTIME_SRC/figrender.mjs" "$DEST/runtime/figrender.mjs"
+
+# Python kernel: precompiled (bytecode) wheels + stdlib (scripts/build-pyc.mjs).
+[ -f "$DEST/pyc/overrides.json" ] || { npm install --prefix "$SRC/../scripts" --silent && node "$SRC/../scripts/build-pyc.mjs" "$DEST/pyc"; }
 
 echo "deployed numerical.run v$V -> $DEST"
 ls -la "$DEST"

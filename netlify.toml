@@ -6,6 +6,15 @@
   command = "bash netlify-build.sh"
   publish = "dist"
 
+[build.environment]
+  NODE_VERSION = "22"      # scripts/build-pyc.mjs runs Pyodide in Node
+
+# Bytecode wheels + stdlib (scripts/build-pyc.mjs), rebuilt on every deploy.
+[[headers]]
+  for = "/pyc/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
 # SPA: all state is in the query/hash, so every path serves the one page.
 [[redirects]]
   from = "/*"

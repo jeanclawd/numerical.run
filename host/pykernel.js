@@ -14,7 +14,7 @@
 export const PY_LANGS = new Set(['python', 'py', 'python3', 'pyodide']);
 export const isPython = (lang) => PY_LANGS.has(String(lang || '').toLowerCase());
 
-export async function createPyKernel({ statusEl = null, pyodideUrl, nrUrl, workerUrl, renderUrl, appVersion = null }) {
+export async function createPyKernel({ statusEl = null, pyodideUrl, pycUrl = null, code = '', nrUrl, workerUrl, renderUrl, appVersion = null }) {
   const status = (t) => { if (statusEl) statusEl.textContent = t; };
   const app = appVersion ? `numerical.run ${appVersion} · ` : '';
   const indexURL = pyodideUrl.replace(/\/?$/, '/');
@@ -41,10 +41,11 @@ export async function createPyKernel({ statusEl = null, pyodideUrl, nrUrl, worke
   const nr = await (await fetch(nrUrl)).text();
   const t0 = performance.now();
   let info;
-  try { info = await call({ type: 'init', indexURL, nr }); }
+  const pycURL = pycUrl ? new URL(pycUrl, location.href).href.replace(/\/?$/, '/') : null;
+  try { info = await call({ type: 'init', indexURL, nr, pycURL, code }); }
   catch (err) { status(`${app}Python failed to load: ${err.message}`); throw err; }
   const readyMs = Math.round(performance.now() - t0);
-  status(`${app}Python ${info.version} ready in ${(readyMs / 1000).toFixed(1)} s`);
+  status(`${app}Python ${info.version} ready in ${(readyMs / 1000).toFixed(1)} s${info.bytecode ? ' (bytecode)' : ''}`);
 
   // ---------------------------------------------------------------- state
   const state = new Map();      // widget label -> value
@@ -106,5 +107,7 @@ export async function createPyKernel({ statusEl = null, pyodideUrl, nrUrl, worke
   // matplotlib figures arrive as finished SVG; a theme change shows on the next run.
   function reRenderFigures() {}
 
-  return { lang: 'python', readyMs, state, markWidget, runCell, runAll, reset, renderElements, reRenderFigures, pageTheme };
+  const perf = () => call({ type: 'perf' });   // debug: the worker's downloads
+
+  return { lang: 'python', readyMs, perf, state, markWidget, runCell, runAll, reset, renderElements, reRenderFigures, pageTheme };
 }

@@ -1,7 +1,8 @@
 /* numerical.run Python kernel — Pyodide in a (module) Web Worker.
  *
  * Messages in (from pykernel.js):
- *   {type:'init', id, indexURL, nr}                    load Pyodide, install the nr module
+ *   {type:'init', id, indexURL, nr, pycURL?, code?}    load Pyodide (bytecode builds from pycURL), install nr;
+ *                                                      start downloading the packages `code` imports
  *   {type:'exec', id, code, state, fresh, preload?}    run one cell; fresh=true starts a new namespace;
  *                                                      preload = source whose imports to load first
  * Messages out:
@@ -15,6 +16,7 @@
 
 let pyodide = null;
 let ns = null;          // the user namespace (PyProxy of a dict)
+let bytecode = false;   // running on the precompiled wheels + stdlib
 
 const post = (m) => self.postMessage(m);
 
@@ -96,17 +98,65 @@ function newNamespace() {
   ns.set('nr', pyodide.pyimport('nr'));      // nr.* is always there, like nr_* in MATLAB
 }
 
-async function init({ indexURL, nr }) {
+// Bytecode builds (scripts/build-pyc.mjs): Pyodide's own wheels and stdlib are
+// .py-only, so every import compiles from source. When the site ships a pyc/
+// directory built for this Pyodide version, point the lock file's wheels and the
+// stdlib at it; anything it doesn't cover still comes from the CDN.
+async function bytecodeOptions(indexURL, pycURL, code) {
+  if (!pycURL) return {};
+  try {
+    const [ov, lock] = await Promise.all([
+      fetch(`${pycURL}overrides.json`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${indexURL}pyodide-lock.json`).then((r) => r.json()),
+    ]);
+    if (!ov || !indexURL.includes(`/v${ov.pyodide}/`)) return {};      // built for another Pyodide: skip
+    for (const p of Object.values(lock.packages)) {
+      const o = ov.packages[p.name];
+      if (o) { p.file_name = `${pycURL}${o.file_name}`; p.sha256 = o.sha256; }
+    }
+    prefetch(lock, indexURL, code);
+    return { lockFileContents: lock, packageBaseUrl: indexURL, stdLibURL: `${pycURL}python_stdlib.zip` };
+  } catch { return {}; }
+}
+
+// Start downloading the wheels the document imports (and their dependencies)
+// while the interpreter boots; loadPackagesFromImports later finds them in the
+// HTTP cache. Import names come from a plain scan of the source; a miss is
+// harmless (the normal load still fetches it).
+function prefetch(lock, indexURL, code) {
+  if (!code) return;
+  const names = new Set([...code.matchAll(/^\s*(?:from|import)\s+([A-Za-z_]\w*)/gm)].map((m) => m[1]));
+  const byImport = new Map();
+  for (const [key, p] of Object.entries(lock.packages)) for (const i of p.imports || []) byImport.set(i, key);
+  const todo = [...names].map((n) => byImport.get(n)).filter(Boolean), seen = new Set();
+  while (todo.length) {
+    const key = todo.pop();
+    if (seen.has(key) || !lock.packages[key]) continue;
+    seen.add(key);
+    todo.push(...(lock.packages[key].depends || []).map((d) => d.toLowerCase().replace(/[-_.]+/g, '-')));
+  }
+  for (const key of seen) {
+    const p = lock.packages[key];
+    fetch(new URL(p.file_name, indexURL), { integrity: `sha256-${b64(p.sha256)}` }).catch(() => {});
+  }
+}
+const b64 = (hex) => btoa(String.fromCharCode(...hex.match(/../g).map((h) => parseInt(h, 16))));
+
+async function init({ indexURL, nr, pycURL, code }) {
   const t0 = performance.now();
-  const { loadPyodide } = await import(`${indexURL}pyodide.mjs`);   // module worker: Pyodide 314 ships ESM
-  pyodide = await loadPyodide({ indexURL });
+  const [{ loadPyodide }, extra] = await Promise.all([
+    import(`${indexURL}pyodide.mjs`),            // module worker: Pyodide 314 ships ESM
+    bytecodeOptions(indexURL, pycURL, code),
+  ]);
+  pyodide = await loadPyodide({ indexURL, ...extra });
+  bytecode = !!extra.stdLibURL;
   const tLoad = performance.now() - t0;
   pyodide.FS.mkdirTree('/home/pyodide/nrlib');
   pyodide.FS.writeFile('/home/pyodide/nrlib/nr.py', nr);
   pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide/nrlib')");
   pyodide.runPython(SETUP);
   newNamespace();
-  return { ms: Math.round(performance.now() - t0), loadMs: Math.round(tLoad), version: pyodide.version };
+  return { ms: Math.round(performance.now() - t0), loadMs: Math.round(tLoad), version: pyodide.version, bytecode };
 }
 
 async function exec({ code, state, fresh, preload }) {
@@ -124,9 +174,12 @@ async function exec({ code, state, fresh, preload }) {
   return { elements, ms: Math.round(performance.now() - t0) };
 }
 
+// Debug aid: what the worker downloaded (name, bytes over the wire, ms).
+const perf = () => ({ resources: performance.getEntriesByType('resource').map((e) => ({ name: e.name, transferSize: e.transferSize, ms: Math.round(e.duration) })) });
+
 self.onmessage = async ({ data }) => {
   try {
-    const out = data.type === 'init' ? await init(data) : await exec(data);
+    const out = data.type === 'init' ? await init(data) : data.type === 'perf' ? perf() : await exec(data);
     post({ type: 'reply', id: data.id, ok: true, ...out });
   } catch (err) {
     post({ type: 'reply', id: data.id, ok: false, error: String(err?.message ?? err) });

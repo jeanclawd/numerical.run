@@ -21,11 +21,16 @@ sed -e "s|__V__|$V|g" \
     -e "s|__FIGRENDER__|$FIGR|g" \
     -e "s|__MONACO__|$MONACO|g" \
     -e "s|__PYODIDE__|$PYODIDE|g" \
+    -e "s|__PYC__|./pyc/|g" \
     host/index.html > "$DEST/index.html"
 
 cp host/app.js host/kernel.js host/nbmd.js host/md.js host/render.js host/importers.js host/style.css host/lib.m host/favicon.svg host/pykernel.js host/pyworker.js host/nr.py "$DEST/"
 cp host/figrender.mjs "$DEST/runtime/figrender.mjs"
 cp host/examples/*.nb.md "$DEST/examples/"
 [ -d host/thumbs ] && mkdir -p "$DEST/thumbs" && cp host/thumbs/*.png "$DEST/thumbs/" 2>/dev/null || true
+
+# Python kernel: precompiled (bytecode) wheels + stdlib, served from /pyc/.
+npm ci --prefix scripts --silent 2>/dev/null || npm install --prefix scripts --silent
+node scripts/build-pyc.mjs "$DEST/pyc"
 
 echo "built numerical.run SPA v$V -> $DEST (runtime+monaco via jsDelivr)"

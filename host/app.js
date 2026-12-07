@@ -25,6 +25,7 @@ const RUNTIME = CFG.runtime || './runtime';
 const FIGR = CFG.figrender || './runtime/figrender.mjs';
 const MONACO = CFG.monaco || './monaco';
 const PYODIDE = (CFG.pyodide && !CFG.pyodide.startsWith('__')) ? CFG.pyodide : 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const PYC = (CFG.pyc && !CFG.pyc.startsWith('__')) ? CFG.pyc : null;   // precompiled wheels + stdlib (scripts/build-pyc.mjs)
 const q = (s) => document.querySelector(s);
 const status = (t) => { const s = q('#status2'); if (s) s.textContent = t; };
 const b64encode = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
@@ -61,13 +62,13 @@ function docLang(d) {
   const l = fm ? fm[1] : (d.cells.find((c) => c.kind === 'code')?.lang || 'matlab');
   return isPython(l) ? 'python' : 'matlab';
 }
-function getKernel(l) {
+function getKernel(l, d = doc) {
   if (!kernels[l]) {
     q('#pv-app').innerHTML = `<div class="tag" style="padding:2rem 1rem">${l === 'python'
       ? 'loading Python (Pyodide, about 6&nbsp;MB, cached after first visit)…'
       : 'loading the RunMat&nbsp;0.6.2 runtime (69&nbsp;MB, cached after first visit)…'}</div>`;
     kernels[l] = l === 'python'
-      ? createPyKernel({ statusEl: q('#status2'), pyodideUrl: PYODIDE, nrUrl: `./nr.py?v=${V}`, workerUrl: `./pyworker.js?v=${V}`, renderUrl: `./render.js?v=${V}`, appVersion: APP_VERSION })
+      ? createPyKernel({ statusEl: q('#status2'), pyodideUrl: PYODIDE, pycUrl: PYC, code: d.cells.filter((c) => c.kind === 'code').map((c) => c.source).join('\n'), nrUrl: `./nr.py?v=${V}`, workerUrl: `./pyworker.js?v=${V}`, renderUrl: `./render.js?v=${V}`, appVersion: APP_VERSION })
       : (async () => createKernel({
           statusEl: q('#status2'), runtimeUrl: RUNTIME, figrenderUrl: `${FIGR}?v=${V}`,
           renderUrl: `./render.js?v=${V}`, library: await (await fetch(`./lib.m?v=${V}`)).text(),
@@ -79,7 +80,7 @@ function getKernel(l) {
 async function useKernel(d) {
   lang = docLang(d);
   const needed = d.cells.some((c) => c.kind === 'code') || editing;
-  kernel = needed ? await getKernel(lang) : null;
+  kernel = needed ? await getKernel(lang, d) : null;
 }
 
 // ---------------------------------------------------------------- state
@@ -408,4 +409,4 @@ async function boot() {
   runAll();
 }
 await boot();
-window.__numerical = { get source() { return currentSource(); }, setEditing };
+window.__numerical = { get source() { return currentSource(); }, setEditing, get kernel() { return kernel; } };
