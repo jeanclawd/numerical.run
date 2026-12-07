@@ -120,6 +120,7 @@ main { flex: 1; display: flex; justify-content: center; padding: 2rem 1rem 3rem;
   padding: 0.7rem 0.9rem;
   margin: 0.6rem 0;
   font: 12.5px/1.5 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;        /* keep traceback lines */
   color: #d33;
 }
 

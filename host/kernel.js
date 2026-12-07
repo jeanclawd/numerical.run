@@ -126,6 +126,7 @@ export async function createKernel({ statusEl = null, runtimeUrl, figrenderUrl, 
   // output elements. nr_* library + baked state are appended per RunMat's rule.
   async function _execCell(cell) {
     if (cell.kind !== 'code') return [];
+    if (/^(python3?|py|pyodide)$/i.test(cell.lang || '')) return [{ type: 'error', text: `${cell.lang} cell not run: this document runs on the RunMat kernel` }];
     streamBuf = ''; streaming = true;
     let result;
     try {

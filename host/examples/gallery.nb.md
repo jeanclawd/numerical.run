@@ -1,7 +1,7 @@
 # numerical.run
 
-Interactive notebooks that run entirely in your browser on the RunMat kernel — no
-install, no server. Open one below, edit any cell and hit **Run**, or toggle
+Interactive notebooks that run entirely in your browser, in MATLAB on the RunMat
+kernel or in Python on Pyodide — no install, no server. Open one below, edit any cell and hit **Run**, or toggle
 **App** to use it. Or **[start a blank notebook →](?new)**.
 
 +++
@@ -27,6 +27,12 @@ Signal processing: chirp → FFT → mel filterbank → mel spectrogram.
 [![kNN playground](thumbs/knn.png)](?doc=examples/knn.nb.md)
 
 k-nearest-neighbours on two interleaved classes, with a sidebar of controls.
+
++++
+
+### [Python wave explorer →](?doc=examples/python.nb.md)
+
+The same notebook format in Python: numpy, matplotlib and pandas on Pyodide, with `nr.*` widgets.
 
 +++
 

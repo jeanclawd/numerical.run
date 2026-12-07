@@ -9,6 +9,11 @@ for using — running on a single [RunMat](https://github.com/dystr/runmat)
 WebAssembly kernel that speaks the Jupyter protocol. Edit as a notebook, ship as
 an app, from the same file and the same live session. Fully client-side.
 
+**Bilingual (branch `pyodide-spike`)**: code cells run in MATLAB on RunMat
+(` ```matlab `) or in Python on [Pyodide](https://pyodide.org) (` ```python `, with
+`nr.*` widgets). Each document picks its kernel; see
+[`docs/M0-pyodide-spike.md`](docs/M0-pyodide-spike.md).
+
 Two execution models, one per mode:
 
 - **Notebook** — stateful, Jupyter-style. Each code cell has its own *Run* (and
