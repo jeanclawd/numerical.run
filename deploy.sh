@@ -16,8 +16,10 @@ sed -e "s|__V__|$V|g" \
     -e "s|__RUNTIME__|/numerical/runtime|g" \
     -e "s|__FIGRENDER__|/numerical/runtime/figrender.mjs|g" \
     -e "s|__MONACO__|/numerical/monaco|g" \
+    -e "s|__PYODIDE__|https://cdn.jsdelivr.net/pyodide/v314.0.8/full/|g" \
     "$SRC/index.html" > "$DEST/index.html"
 cp "$SRC/app.js" "$SRC/kernel.js" "$SRC/nbmd.js" "$SRC/md.js" "$SRC/render.js" "$SRC/importers.js" "$DEST/"
+cp "$SRC/pykernel.js" "$SRC/pyworker.js" "$SRC/nr.py" "$DEST/"     # Python kernel (Pyodide from jsDelivr)
 cp "$SRC/style.css" "$SRC/favicon.svg" "$DEST/"
 cp "$SRC/lib.m" "$DEST/lib.m"
 cp "$SRC"/examples/*.nb.md "$DEST/examples/"
