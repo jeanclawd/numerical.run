@@ -68,7 +68,7 @@ ax.hist(p[y == 0], bins=bins, color="#3b82f6", alpha=0.7, label="benign")
 ax.hist(p[y == 1], bins=bins, color="#a855f7", alpha=0.7, label="malignant")
 ax.axvline(threshold, color="black", ls="--", lw=1)
 ax.set(xlabel="predicted probability of malignant", ylabel="tumours", yscale="log")
-ax.legend(loc="upper center")
+ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncols=2)
 ```
 
 *Data: Wisconsin Diagnostic Breast Cancer, shipped with scikit-learn. A teaching
