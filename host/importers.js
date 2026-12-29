@@ -8,18 +8,25 @@
  * to read; only Python runs.
  */
 
-import { serializeNbMd, newCell, isPython } from './nbmd.js';
+import { serializeNbMd, newCell, isPython, outputBlock, mimeBlock } from './nbmd.js';
 
 const ext = (name) => (String(name).split(/[?#]/)[0].match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
 const md = (source) => newCell('markdown', String(source).trim());
 const code = (source, lang) => newCell('code', String(source).trimEnd(), { lang: !lang || isPython(lang) ? 'python' : lang.toLowerCase() });
 const text = (s) => (Array.isArray(s) ? s.join('') : String(s ?? ''));
 
+// A Jupyter output, kept so that the reader sees it before Python has started.
+function output(o) {
+  if (o.output_type === 'stream') return outputBlock('stream', `name: ${o.name || 'stdout'}`, text(o.text).trimEnd());
+  if (o.output_type === 'error') return outputBlock('error', `ename: ${o.ename || 'Error'}`, (o.traceback || [`${o.ename}: ${o.evalue}`]).join('\n'));
+  return mimeBlock('display_data', Object.fromEntries(Object.entries(o.data || {}).map(([k, v]) => [k, /json$/.test(k) ? v : text(v)])));
+}
+
 function fromIpynb(src) {
   const nb = JSON.parse(src);
   const lang = nb.metadata?.kernelspec?.language || nb.metadata?.language_info?.name;
   const cells = (nb.cells || []).filter((c) => text(c.source).trim())
-    .map((c) => (c.cell_type === 'code' ? code(text(c.source), lang) : md(text(c.source))));
+    .map((c) => (c.cell_type === 'code' ? { ...code(text(c.source), lang), outputs: (c.outputs || []).map(output) } : md(text(c.source))));
   return serializeNbMd({ cells });
 }
 

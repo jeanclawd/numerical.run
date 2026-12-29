@@ -160,6 +160,12 @@ main { flex: 1; display: flex; justify-content: center; padding: 2rem 1rem 3rem;
 .nr-figure svg, .nr-figure img { max-width: 100%; height: auto; }
 .nr-figure svg { color: var(--ink); fill: currentColor; }   /* black ink in a figure follows the page */
 .nr-figure img { background: #fff; border-radius: 8px; }
+.nr-figure img.ink { background: none; border-radius: 0; }  /* a figure saved here: no background, ink in the page's color */
+.t-comment { color: var(--muted); font-style: italic; }
+.t-string { color: var(--metric); }
+.t-keyword { color: var(--accent); font-weight: 600; }
+.t-number { color: #c2410c; }
+@media (prefers-color-scheme: dark) { .t-number { color: #fdba74; } }
 
 /* Python is starting: the prose is already there, this marks what is coming */
 .nr-loading { display: flex; align-items: center; gap: 0.6rem; margin: 0.8rem 0; padding: 0.7rem 0.9rem; border: 1px dashed var(--edge); border-radius: 8px; color: var(--muted); font-size: 0.82rem; }

@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseNbMd, serializeNbMd, savedElements } from '../host/nbmd.js';
+import { parseNbMd, serializeNbMd, savedElements, toOutputs } from '../host/nbmd.js';
 import { toNbMd } from '../host/importers.js';
+import { highlight } from '../host/highlight.js';
 
 const shape = (d) => d.cells.map((c) => [c.kind, c.lang, c.source]);
 const examples = new URL('../host/examples/', import.meta.url);
@@ -37,6 +38,33 @@ test('ids, metadata and saved outputs written by another tool are kept', () => {
 test('saved images show, saved HTML does not', () => {
   const doc = parseNbMd('```{jupyter.code-cell}\nx\n```\n```{jupyter.output output_type=display_data}\n{"text/html": "<script>1</script>"}\n{"image/png": "aGk="}\n```\n');
   assert.deepEqual(savedElements(doc.cells[0]), [{ type: 'image', src: 'data:image/png;base64,aGk=' }]);
+});
+
+test('results are written into the file and read back', () => {
+  const metric = { type: 'metric', label: 'n', value: '3' };
+  const slider = { type: 'slider', label: 'k', min: 1, max: 9, step: 1, value: 4 };
+  const els = [slider, metric, { type: 'raw', text: '---\n```\nhi' }, { type: 'figure', svg: '<svg a="1">\n</svg>' }, { type: 'error', text: '---\nx\n---\nZeroDivisionError' }];
+  const src = serializeNbMd({ cells: [{ kind: 'code', lang: 'python', source: 'x', outputs: toOutputs(els) }, { kind: 'markdown', source: 'after' }] });
+  const doc = parseNbMd(src);
+  assert.equal(doc.cells.length, 2);
+  assert.deepEqual(savedElements(doc.cells[0]), [slider, metric, els[2], { type: 'image', svg: els[3].svg }, els[4]]);
+  assert.equal(serializeNbMd(doc), src);
+});
+
+test('a saved element cannot carry HTML, and unknown ones are dropped', () => {
+  const line = JSON.stringify({ 'application/vnd.numerical-run.elements+json': [{ type: 'text', text: 'a', html: '<img onerror=1>' }, { type: 'figure', svg: '<svg onload=1>' }, { type: 'iframe' }, null] });
+  assert.deepEqual(savedElements({ outputs: ['```{jupyter.output output_type=display_data}\n' + line + '\n```'] }), [{ type: 'text', text: 'a' }]);
+});
+
+test('a Jupyter notebook keeps its results', () => {
+  const nb = { cells: [{ cell_type: 'code', source: ['x'], outputs: [{ output_type: 'stream', name: 'stdout', text: ['a\n', 'b\n'] }, { output_type: 'execute_result', data: { 'text/plain': ['4', '2'] } }, { output_type: 'display_data', data: { 'image/png': 'aGk=\n' } }] }], metadata: {} };
+  assert.deepEqual(savedElements(parseNbMd(toNbMd(JSON.stringify(nb), 'a.ipynb')).cells[0]), [{ type: 'raw', text: 'a\nb' }, { type: 'raw', text: '42' }, { type: 'image', src: 'data:image/png;base64,aGk=' }]);
+});
+
+test('highlighting only adds spans', () => {
+  const src = 'def f(a):  # it\'s <b>\n    return f"{a}\\"" + \'\'\'x\n"y"\'\'\' if a < 1.5 else None';
+  assert.equal(highlight(src).replace(/<\/?span[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'), src);
+  assert.match(highlight(src), /t-comment">#/);
 });
 
 test('other languages are kept, and are not Python', () => {

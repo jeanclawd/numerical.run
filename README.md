@@ -49,17 +49,29 @@ load when a cell imports them. `%pip install name` adds a pure-Python package fr
 | --- | --- |
 | ![Two scikit-learn models, a threshold slider and its cost](docs/app.png) | ![Editable cells with widgets and a figure](docs/notebook.png) |
 
+## Sharing
+
+**share** makes a link or a file. Both can hold the results: the document is run once from
+the top, and its figures, tables and numbers are saved in it. The reader sees them at
+once, while Python starts, then changes the inputs. Before you send it, the panel says
+what is in it.
+
+A reader gets **App** and **Code**, both read-only. *Edit a copy* opens the notebook, and
+the shared document stays as it is.
+
 ## The address is the state
 
 | Address | Opens |
 | --- | --- |
 | `/` | the gallery |
 | `?new` | a blank notebook |
-| `#code=<base64>` | the document in the link (this is what **share** copies) |
+| `#z=<deflate, base64url>` | the document in the link (this is what **share** copies) |
+| `#code=<base64>` | the same without compression, easy to write by hand |
 | `?gist=<id>` | a gist |
 | `?doc=<url>` | a file: `.nb.md`, `.ipynb`, `.py` with `# %%` cells, `.qmd`, `.Rmd`, `.md` |
 
-Add `&edit` to open the notebook instead of the app, and `&editor=classic` to edit the
+The gallery can also open a file from your device. Add `?edit` to open the notebook
+instead of the app, `?view=code` to open on the code, and `?editor=classic` to edit the
 whole file in one editor.
 
 ## Layout
@@ -72,6 +84,7 @@ host/
   kernel.js      the Python kernel, seen from the page
   worker.js      Pyodide in a Web Worker
   nr.py          the widgets
+  highlight.js   colors for the Code view
   render.js      draws what a cell produced
   md.js          Markdown -> HTML
   examples/

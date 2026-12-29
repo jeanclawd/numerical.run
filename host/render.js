@@ -15,6 +15,8 @@
  * sidebar into a slide-in overlay there).
  */
 
+import { highlight } from './highlight.js';
+
 export const fmtNum = (v) =>
   Number.isInteger(v) ? String(v) : v.toPrecision(3).replace(/\.?0+$/, '');
 
@@ -31,6 +33,16 @@ function richText(tag, cls, e) {
   if (e.html !== undefined) node.innerHTML = e.html;
   else node.textContent = e.text ?? '';
   return node;
+}
+
+// A saved figure is drawn as an image, so nothing inside it can run. Its black ink
+// takes the page's text color, as in a live figure.
+function svgImage(svg, mount) {
+  if (svg.includes('currentColor')) {
+    const ink = getComputedStyle(mount).color;
+    svg = svg.replaceAll('currentColor', ink).replace(/<svg /, `<svg style="fill:${ink}" `);
+  }
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 export function renderElements(mount, elements, setState) {
@@ -99,7 +111,12 @@ export function renderElements(mount, elements, setState) {
       case 'caption': put(richText('div', 'nr-caption', e)); break;
       case 'divider': put(el('hr', 'nr-divider')); break;
       case 'raw': put(el('pre', 'nr-raw', e.text)); break;
-      case 'code': put(el('pre', 'nr-code', e.text)); break;
+      case 'code': {
+        const pre = el('pre', 'nr-code', e.text);
+        if (e.lang === 'python') pre.innerHTML = highlight(e.text);
+        put(pre);
+        break;
+      }
       case 'loading': {
         const box = el('div', 'nr-loading');
         box.append(el('span', 'spin'), el('span', 'nr-loading-text', e.text));
@@ -109,7 +126,8 @@ export function renderElements(mount, elements, setState) {
       case 'image': {
         const box = el('div', 'nr-figure');
         const img = document.createElement('img');
-        img.src = e.src; img.alt = 'saved figure';
+        img.src = e.svg ? svgImage(e.svg, mount) : e.src; img.alt = 'saved figure';
+        if (e.svg?.includes('currentColor')) img.className = 'ink';
         box.appendChild(img);
         put(box);
         break;

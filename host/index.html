@@ -49,14 +49,21 @@
       70% { opacity: 1; }
       100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 26px)) scale(1) rotate(260deg); opacity: 0; }
     }
-    #link-toast { position: fixed; left: 50%; top: .9rem; transform: translate(-50%,-24px); z-index: 1001;
-      display: flex; align-items: center; gap: .5rem; max-width: min(92vw, 560px);
-      padding: .5rem .85rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--edge);
-      box-shadow: 0 10px 34px rgba(0,0,0,.20); opacity: 0; pointer-events: none;
-      transition: opacity .28s ease, transform .28s ease; }
-    #link-toast.show { opacity: 1; transform: translate(-50%, 0); }
-    #link-toast .lt-txt { font: 12px ui-monospace, Menlo, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #link-toast .lt-tag { background: var(--grad); color: var(--accent-ink); font-weight: 600; border-radius: 999px; padding: .08rem .55rem; font-size: .7rem; white-space: nowrap; }
+    #share { width: min(92vw, 27rem); padding: 1.1rem 1.3rem; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); color: var(--ink); box-shadow: 0 16px 50px rgba(0,0,0,.28); font-size: .9rem; line-height: 1.5; }
+    #share::backdrop { background: rgba(10,12,20,.4); }
+    #share h2 { margin: 0 0 .7rem; font-size: 1.1rem; }
+    #share label { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+    #share label input { accent-color: var(--accent); width: 1rem; height: 1rem; }
+    #share p { margin: .6rem 0; } #share .note { color: var(--muted); font-size: .8rem; margin-top: .25rem; }
+    #share-warn { border-left: 3px solid #d97706; padding-left: .6rem; }
+    #share .row { display: flex; gap: .5rem; margin: .9rem 0 .7rem; } #share form { margin-left: auto; }
+    #share-copy { background: var(--grad); color: var(--accent-ink); border: none; font-weight: 600; padding: .35rem .95rem; border-radius: 7px; }
+    #share button:disabled { opacity: .45; cursor: default; }
+    /* saved results are on screen, Python is not there yet */
+    #pill { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: .55rem; width: max-content; max-width: 92vw; padding: .45rem .95rem; border: 1px solid var(--edge); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: .8rem; box-shadow: 0 6px 24px rgba(0,0,0,.16); }
+    #pill .spin { width: .8rem; height: .8rem; flex: none; border: 2px solid var(--edge); border-top-color: var(--accent); border-radius: 50%; animation: nr-spin .9s linear infinite; }
+    #pill.failed .spin { display: none; }
+    @media (prefers-reduced-motion: reduce) { #pill .spin { animation: none; } }
 
     main { display: flex; flex: 1; min-height: 0; padding: 0; justify-content: flex-start; }
     .pane { display: flex; flex-direction: column; min-width: 0; }
@@ -127,7 +134,7 @@
     }
     @media (max-width: 480px) {   /* keep the header on one line */
       header { padding: .5rem .6rem; gap: .5rem; flex-wrap: nowrap; }
-      header .seg { flex: none; } header .seg button { padding: .32rem .45rem; } #share-btn { padding: .3rem .5rem; }
+      header .seg { flex: none; } header .seg button { padding: .32rem .45rem; } header .wide { display: none; } header button.ghost { padding: .3rem .5rem; } #share-btn { padding: .3rem .5rem; }
       header .wordmark { font-size: .95rem; } header .spacer { display: none; } header .wordmark { margin-right: auto; }
     }
   </style>
@@ -137,11 +144,14 @@
     <a class="wordmark" href="./" title="Home — all demos"><svg class="logo" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="nrg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset=".5" stop-color="#6d5cf6"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="url(#nrg)"/><g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8.5 H8 V23.5 H11"/><path d="M21 8.5 H24 V23.5 H21"/></g><path d="M13.4 11 V21 L20 16 Z" fill="#fff"/></svg><span>numerical<b>.run</b></span></a>
     <span class="spacer"></span>
     <div class="seg" id="nav-seg">
-      <button data-nav="edit" id="nav-edit">Notebook</button>
-      <button data-nav="app" id="nav-app">App</button>
+      <button id="nav-app">App</button>
+      <button id="nav-edit">Notebook</button>
     </div>
     <button id="run-btn" hidden>▶ Run<span class="kbd">⌘⏎</span></button>
-    <button id="share-btn" class="ghost" title="Copy a link carrying this document">share</button>
+    <button id="edit-btn" class="ghost" hidden title="Change your own copy; the shared one stays as it is">Edit<span class="wide"> a copy</span></button>
+    <button id="open-btn" class="ghost" hidden title="Open a notebook from this device">Open<span class="wide"> a file</span></button>
+    <input id="open-file" type="file" accept=".md,.ipynb,.py,.qmd,.Rmd" hidden>
+    <button id="share-btn" class="ghost" title="Share this document as a link or a file">share</button>
   </header>
 
   <main id="stage" class="view">
@@ -154,6 +164,16 @@
       <div class="preview"><div id="pv-app"><div class="tag" style="padding:2rem 1rem">loading…</div></div></div>
     </section>
   </main>
+  <div id="pill" role="status" hidden><span class="spin"></span><span id="pill-text"></span></div>
+  <dialog id="share" aria-labelledby="share-title">
+    <h2 id="share-title">Share</h2>
+    <label><input type="checkbox" id="share-results"> Include the results</label>
+    <p class="note">The reader then sees them at once, before Python starts. They can contain rows of your data.</p>
+    <p id="share-what" aria-live="polite"></p>
+    <p id="share-warn" hidden></p>
+    <div class="row"><button id="share-copy">Copy link</button><button id="share-save" class="ghost">Save the file</button><form method="dialog"><button class="ghost">Close</button></form></div>
+    <p class="note">The link holds the document itself, so anyone who has it can read it, and it cannot be taken back.</p>
+  </dialog>
   <div class="statusbar" id="statusbar"><span id="status2"></span><span class="spacer"></span><span id="dev-time"></span></div>
 
   <script type="module" src="./app.js?v=__V__"></script>

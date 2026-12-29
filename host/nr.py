@@ -17,6 +17,7 @@ in `_state` before each run, so they outlive reruns.
 
 import io
 import math
+import re
 
 _elements = []      # elements emitted by the current run
 _state = {}         # widget label / session key -> value, owned by the page
@@ -206,6 +207,9 @@ def pyplot(fig=None):
     plt.close(fig)
     svg = buf.getvalue()
     svg = svg[svg.find("<svg"):]           # drop the XML prolog + doctype
+    # Two decimals are enough on a screen, and the figure gets much smaller to save or send
+    svg = re.sub(r' (?:d|x|y)="[^"]*"', lambda m: re.sub(r"(\.\d\d)\d+", r"\1", m[0]), svg)
+    svg = re.sub(r"\s*<metadata>.*?</metadata>", "", svg, flags=re.S)
     svg = svg.replace("#000000", "currentColor")   # black ink follows the page's text color
     _emit(type="figure", svg=svg)
 
