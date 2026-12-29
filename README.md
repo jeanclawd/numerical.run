@@ -95,3 +95,7 @@ Netlify builds `main`. `deploy.sh` is for a self-hosted copy.
 
 Until v0.6.2, numerical.run ran MATLAB code on RunMat. That version is kept on the
 [`matlab`](https://github.com/jeanclawd/numerical.run/tree/matlab) branch.
+
+## License
+
+[BSD 3-Clause](LICENSE).
