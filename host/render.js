@@ -1,6 +1,4 @@
-/* numerical.run renderer — elements in, DOM out. No knowledge of WHERE elements
- * came from: the in-browser wasm engine (engine.js) and the Python host's thin
- * client both feed it the same parsed marker stream.
+/* The renderer: elements in, page out. It does not know which kernel made them.
  *
  *   renderElements(mount, elements, setState)
  *
@@ -20,19 +18,6 @@
 export const fmtNum = (v) =>
   Number.isInteger(v) ? String(v) : v.toPrecision(3).replace(/\.?0+$/, '');
 
-// plasma colormap LUT (0..1 → [r,g,b] 0-255), linearly interpolated between stops.
-const PLASMA = [
-  [13, 8, 135], [84, 2, 163], [139, 10, 165], [185, 50, 137],
-  [219, 92, 104], [244, 136, 73], [254, 188, 43], [240, 249, 33],
-];
-function plasma(t) {
-  t = t < 0 ? 0 : t > 1 ? 1 : (t === t ? t : 0);   // clamp; NaN → 0
-  const s = t * (PLASMA.length - 1);
-  const i = Math.floor(s), f = s - i;
-  const a = PLASMA[i], b = PLASMA[Math.min(i + 1, PLASMA.length - 1)];
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-}
-
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -40,14 +25,11 @@ function el(tag, cls, text) {
   return node;
 }
 
-// A static text node that renders `e.html` as inline markup when present
-// (sanitised upstream in livescript.js) and otherwise falls back to plain
-// textContent. Honours an optional `{"align":…}` text attribute.
+// Text, or the HTML that md.js made (already escaped) for prose cells.
 function richText(tag, cls, e) {
   const node = el(tag, cls);
   if (e.html !== undefined) node.innerHTML = e.html;
   else node.textContent = e.text ?? '';
-  if (e.align) node.style.textAlign = e.align;
   return node;
 }
 
@@ -111,9 +93,6 @@ export function renderElements(mount, elements, setState) {
       }
 
       // ---- static ----------------------------------------------------------
-      // `html` (used by the live-script document renderer, host/doc.js) carries
-      // already-sanitised inline markup — bold/italic/mono/links built in
-      // livescript.js. Plain `text` stays textContent-only.
       case 'title': put(richText('div', 'nr-title', e)); break;
       case 'header': put(richText('div', 'nr-header', e)); break;
       case 'text': put(richText('div', 'nr-text', e)); break;
@@ -121,6 +100,20 @@ export function renderElements(mount, elements, setState) {
       case 'divider': put(el('hr', 'nr-divider')); break;
       case 'raw': put(el('pre', 'nr-raw', e.text)); break;
       case 'code': put(el('pre', 'nr-code', e.text)); break;
+      case 'loading': {
+        const box = el('div', 'nr-loading');
+        box.append(el('span', 'spin'), el('span', 'nr-loading-text', e.text));
+        put(box);
+        break;
+      }
+      case 'image': {
+        const box = el('div', 'nr-figure');
+        const img = document.createElement('img');
+        img.src = e.src; img.alt = 'saved figure';
+        box.appendChild(img);
+        put(box);
+        break;
+      }
       case 'error': put(el('div', 'nr-error', e.text)); break;
 
       case 'metric': {
@@ -163,31 +156,6 @@ export function renderElements(mount, elements, setState) {
       case 'figure': {
         const box = el('div', 'nr-figure');
         if (e.svg) box.innerHTML = e.svg;
-        put(box);
-        break;
-      }
-
-      case 'heatmap': {
-        const box = el('div', 'nr-figure nr-heatmap');
-        const rows = e.data ?? [];
-        const H = rows.length, W = H ? rows[0].length : 0;
-        if (H && W) {
-          let mn = Infinity, mx = -Infinity;
-          for (const r of rows) for (const v of r) { if (v < mn) mn = v; if (v > mx) mx = v; }
-          const span = (mx - mn) || 1;
-          const canvas = document.createElement('canvas');
-          canvas.width = W; canvas.height = H;
-          const ctx = canvas.getContext('2d');
-          const img = ctx.createImageData(W, H);
-          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-            const [R, G, B] = plasma((rows[y][x] - mn) / span);
-            const px = ((H - 1 - y) * W + x) * 4;   // flip so row 0 sits at the bottom
-            img.data[px] = R; img.data[px + 1] = G; img.data[px + 2] = B; img.data[px + 3] = 255;
-          }
-          ctx.putImageData(img, 0, 0);
-          box.appendChild(canvas);
-        }
-        if (e.title) box.appendChild(el('div', 'nr-caption', e.title));
         put(box);
         break;
       }

@@ -1,85 +1,54 @@
-/* numerical.run kernel — one RunMat WASM session, driven two ways:
+/* The Python kernel: Pyodide in a Web Worker (worker.js), seen from the page.
  *
- *   Notebook mode : STATEFUL per-cell execution (Jupyter-style). Cells run
- *                   against a persistent workspace; running one cell does NOT
- *                   reset the session, so variables carry across cells and a
- *                   cell sees whatever earlier cells left behind. Running a
- *                   single cell reruns only that cell.
+ *   runCell(cell)   run one cell in the current session (Notebook)
+ *   runAll(cells)   start a fresh session and run every cell, top to bottom (App);
+ *                   imported modules stay loaded, so a rerun only costs the cells;
+ *                   an optional second argument is called after each cell
+ *   reset()         start a fresh session
+ *   markWidget(label, value, once)   record a widget's value for the next run
  *
- *   App mode      : WHOLE-DOCUMENT rerun (Streamlit-style). Every interaction
- *                   resets the session and runs every cell top-to-bottom, so
- *                   the page always reflects a clean run of the whole document.
- *
- * Both share the same session, the same nr_* widget library and %%NR%% marker
- * protocol, the same figure pipeline, and the same widget state store.
- *
- * The one hard RunMat 0.6.1 constraint shaping this: script-local functions are
- * redefined wholesale per executeRequest and don't persist across calls, so the
- * nr_* library (and the baked nr_state_) is appended to EVERY execution — a
- * single cell or the whole document. Workspace VARIABLES do persist across
- * executeRequest, which is exactly what makes stateful cell execution work.
- *
- * Components: the RunMat WASM runtime, figrender, the widget renderer
- * (render.js), the nr_* widget library (lib.m), and the %%NR%% marker protocol.
+ * Both run calls answer with elements: plain objects such as {type: 'metric', …}
+ * that render.js draws. The page knows nothing else about Python, so any kernel
+ * with these four calls can drive it.
  */
 
-const MARKER = '%%NR%%';
+import { isPython } from './nbmd.js';
 
-export async function createKernel({ statusEl = null, runtimeUrl, figrenderUrl, renderUrl, library, appVersion = null }) {
-  const status = (t) => { if (statusEl) statusEl.textContent = t; };
+export async function createKernel({ status = () => {}, pyodideUrl, pycUrl = null, code = '', nrUrl, workerUrl, appVersion = null }) {
   const app = appVersion ? `numerical.run ${appVersion} · ` : '';
+  const indexURL = pyodideUrl.replace(/\/?$/, '/');
+  const pyVer = (indexURL.match(/\/v([\d.]+)\//) || [, ''])[1];
 
-  const ver = (runtimeUrl.match(/runmat@([\d.]+)/) || [, '0.6.2'])[1];   // from the CDN url, else the pinned version
-  status(`${app}loading RunMat ${ver} runtime…`);
-  const base = runtimeUrl.replace(/\/$/, '');
-  const { renderFigureScene } = await import(/* @vite-ignore */ figrenderUrl);
-  const { renderElements } = await import(/* @vite-ignore */ renderUrl ?? new URL('./render.js', import.meta.url).href);
-  const web = await import(/* @vite-ignore */ `${base}/runmat_wasm_web.js`);
-  await web.default({ module_or_path: `${base}/runmat_wasm_web_bg.wasm` });
-  const session = await web.initRunMat({
-    enableGpu: false, enableJit: false, telemetryConsent: false,
-    logLevel: 'error', languageCompat: 'matlab'
+  const worker = new Worker(workerUrl, { type: 'module' });
+  let nextId = 0;
+  const pending = new Map();
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'status') { status(`${app}${data.text}`); return; }
+    const p = pending.get(data.id);
+    if (!p) return;
+    pending.delete(data.id);
+    data.ok ? p.resolve(data) : p.reject(new Error(data.error));
+  };
+  const call = (msg) => new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ ...msg, id });
   });
-  let streamBuf = '';
-  let streaming = false;
-  try {
-    await web.subscribeStdout((e) => { if (streaming) streamBuf += e.text ?? ''; });
-  } catch { /* markers still arrive via result.stdout on some builds */ }
-  status(`${app}RunMat ${ver} ready`);
+
+  status(`${app}loading Python (Pyodide ${pyVer})…`);
+  const nr = await (await fetch(nrUrl)).text();
+  const t0 = performance.now();
+  let info;
+  const pycURL = pycUrl ? new URL(pycUrl, location.href).href.replace(/\/?$/, '/') : null;
+  try { info = await call({ type: 'init', indexURL, nr, pycURL, code }); }
+  catch (err) { status(`${app}Python failed to load: ${err.message}`); throw err; }
+  const readyMs = Math.round(performance.now() - t0);
+  status(`${app}Python ${info.version} ready in ${(readyMs / 1000).toFixed(1)} s${info.bytecode ? ' (bytecode)' : ''}`);
 
   // ---------------------------------------------------------------- state
   const state = new Map();      // widget label -> value
   const oneShot = new Set();    // button labels cleared after their run
-
-  function stateFunction() {
-    // Trailing numeric sentinel forces jsondecode into CELL arrays (RunMat
-    // 0.6.1 collapses homogeneous/1-element JSON arrays into scalars).
-    const keys = [...state.keys(), 0];
-    const values = [...state.keys()].map((k) => state.get(k)).concat(0);
-    const json = JSON.stringify({ keys, values }).replace(/'/g, "''");
-    return `function st = nr_state_()\n    st = jsondecode('${json}');\nend\n`;
-  }
-
-  function parseStream(text) {
-    const elements = [];
-    let raw = [];
-    const flushRaw = () => {
-      const chunk = raw.join('\n').trim();
-      if (chunk) elements.push({ type: 'raw', text: chunk });
-      raw = [];
-    };
-    for (const line of text.split('\n')) {
-      if (line.startsWith(MARKER)) {
-        flushRaw();
-        try { elements.push(JSON.parse(line.slice(MARKER.length))); }
-        catch { raw.push(line); }
-      } else {
-        raw.push(line);
-      }
-    }
-    flushRaw();
-    return elements;
-  }
+  const stateObj = () => Object.fromEntries(state);
 
   function applyStateSets(elements) {
     const rest = [];
@@ -90,100 +59,50 @@ export async function createKernel({ statusEl = null, runtimeUrl, figrenderUrl, 
     return rest;
   }
 
-  // The page follows the OS/browser color scheme (see style.css).
-  const pageTheme = () => (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-
-  async function attachFigures(elements, handles) {
-    const slots = elements.filter((e) => e.type === 'figure');
-    for (let i = 0; i < slots.length; i++) {
-      const handle = handles[i];
-      if (handle === undefined) continue;
-      try {
-        const bytes = await session.exportFigureScene(handle);
-        if (bytes?.length) {
-          // cache the raw scene (as a string) so figures can be re-themed on a
-          // color-scheme change without re-running the kernel — parse fresh each
-          // time since figrender recolors the scene object in place.
-          slots[i].sceneJson = new TextDecoder().decode(bytes);
-          slots[i].svg = renderFigureScene(JSON.parse(slots[i].sceneJson), { width: 700, height: 420, theme: pageTheme() });
-        }
-      } catch { /* leave the slot empty */ }
-    }
-  }
-
-  const fmtErr = (e) =>
-    `${e.identifier ?? 'error'}: ${e.message}` + (e.span?.line ? ` (line ${e.span.line})` : '');
-
   // ------------------------------------------------------ single-flight lock
-  // The wasm session is single-threaded: executeRequest calls must not overlap.
-  // A promise chain serializes every run; widget events fire on 'change', so
-  // this is enough without extra coalescing.
   let chain = Promise.resolve();
   const serialize = (fn) => (chain = chain.then(fn, fn));
 
-  // ------------------------------------------------------ execution
-  // Run one code cell against the CURRENT workspace (no reset). Returns its
-  // output elements. nr_* library + baked state are appended per RunMat's rule.
-  async function _execCell(cell) {
-    if (cell.kind !== 'code') return [];
-    streamBuf = ''; streaming = true;
-    let result;
+  const canRun = (cell) => cell.kind === 'code' && isPython(cell.lang);
+
+  async function _execCell(cell, fresh = false, preload = undefined) {
+    if (!canRun(cell)) return [];
     try {
-      result = await session.executeRequest({
-        source: { kind: 'text', name: '<cell>', text: `${cell.source}\n\n${library}\n${stateFunction()}` }
-      });
+      const r = await call({ type: 'exec', code: cell.source, state: stateObj(), fresh, preload });
+      return applyStateSets(r.elements);
     } catch (err) {
-      streaming = false;
       return [{ type: 'error', text: String(err?.message ?? err) }];
     }
-    streaming = false;
-    const els = applyStateSets(parseStream(streamBuf));
-    if (result.error) els.push({ type: 'error', text: fmtErr(result.error) });
-    await attachFigures(els, result.figuresTouched ?? []);
-    return els;
   }
 
   function clearOneShot() { for (const l of oneShot) state.delete(l); oneShot.clear(); }
 
   // ------------------------------------------------------ public API
-
-  // Stateful single-cell run (notebook mode): no reset, persistent workspace.
   function runCell(cell) {
     return serialize(async () => { const els = await _execCell(cell); clearOneShot(); return els; });
   }
 
-  // Reset the workspace (notebook "restart", and the start of every app rerun).
-  function reset() { return serialize(() => session.resetSession()); }
+  function reset() { return serialize(() => call({ type: 'exec', code: '', state: {}, fresh: true })); }
 
-  // Whole-document run: reset, then execute every code cell top-to-bottom
-  // (stateful between cells). Returns Map<cellIndex, elements>. Used by app mode
-  // on every interaction, and by notebook "Run all".
-  function runAll(cells) {
+  function runAll(cells, onCell = () => {}) {
     return serialize(async () => {
-      await session.resetSession();
       const byCell = new Map();
+      let fresh = true;
+      const preload = cells.filter(canRun).map((c) => c.source).join('\n');
       for (let i = 0; i < cells.length; i++) {
-        if (cells[i].kind === 'code') byCell.set(i, await _execCell(cells[i]));
+        if (!canRun(cells[i])) continue;
+        byCell.set(i, await _execCell(cells[i], fresh, fresh ? preload : undefined));
+        fresh = false;
+        onCell(i, byCell);
       }
       clearOneShot();
       return byCell;
     });
   }
 
-  // Record a widget interaction before triggering a run (once=button semantics).
   const markWidget = (label, value, once = false) => { state.set(label, value); if (once) oneShot.add(label); };
 
-  // Re-render every cached figure in a byCell map for the current theme, without
-  // touching the session. Parses each cached scene fresh (figrender mutates it).
-  function reRenderFigures(byCell, theme = pageTheme()) {
-    for (const els of byCell.values()) {
-      for (const e of els) {
-        if (e.type === 'figure' && e.sceneJson) {
-          try { e.svg = renderFigureScene(JSON.parse(e.sceneJson), { width: 700, height: 420, theme }); } catch { /* keep old svg */ }
-        }
-      }
-    }
-  }
+  const perf = () => call({ type: 'perf' });   // debug: the worker's downloads
 
-  return { state, markWidget, runCell, runAll, reset, renderElements, reRenderFigures, pageTheme };
+  return { readyMs, perf, state, markWidget, runCell, runAll, reset };
 }

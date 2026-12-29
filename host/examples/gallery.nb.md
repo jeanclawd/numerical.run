@@ -1,49 +1,55 @@
 # numerical.run
 
-Interactive notebooks that run entirely in your browser on the RunMat kernel — no
-install, no server. Open one below, edit any cell and hit **Run**, or toggle
-**App** to use it. Or **[start a blank notebook →](?new)**.
+Python notebooks that are also apps. They run in your browser: nothing to install, no
+server. Open one, move a slider, then switch to **Notebook** to change the code. Or
+**[start a blank notebook →](?new)**.
 
 +++
 
-### [Wave explorer →](?doc=examples/waves.nb.md)
+### [Which model, at which threshold? →](?doc=examples/model.nb.md)
 
-[![Wave explorer](thumbs/waves.png)](?doc=examples/waves.nb.md)
+[![A histogram of predicted probabilities with a threshold line](thumbs/model.png)](?doc=examples/model.nb.md)
 
-Damped sine / cosine / pulse with live controls.
-
-+++
-
-### [Mel spectrogram →](?doc=examples/signal.nb.md)
-
-[![Mel spectrogram](thumbs/signal.png)](?doc=examples/signal.nb.md)
-
-Signal processing: chirp → FFT → mel filterbank → mel spectrogram.
+Compare two scikit-learn models, then choose between missed cancers and false alarms.
 
 +++
 
 ### [kNN playground →](?doc=examples/knn.nb.md)
 
-[![kNN playground](thumbs/knn.png)](?doc=examples/knn.nb.md)
+[![Decision areas of a nearest neighbours classifier](thumbs/knn.png)](?doc=examples/knn.nb.md)
 
-k-nearest-neighbours on two interleaved classes, with a sidebar of controls.
+How many neighbours should vote? See a model overfit, then stop.
+
++++
+
+### [Mel spectrogram →](?doc=examples/signal.nb.md)
+
+[![A mel spectrogram of a rising tone](thumbs/signal.png)](?doc=examples/signal.nb.md)
+
+The picture that speech models start from, built with numpy.
+
++++
+
+### [Wave explorer →](?doc=examples/waves.nb.md)
+
+[![A damped sine wave](thumbs/waves.png)](?doc=examples/waves.nb.md)
+
+Sliders, a plot and three numbers: a good one to copy.
 
 +++
 
 ### [Hello →](?doc=examples/hello.nb.md)
 
-Inputs, session state, and a button — the basics.
+An input, some state and a button.
+
++++
+
+### [Open your own notebook →](?doc=examples/import.nb.md)
+
+Jupyter `.ipynb`, Python scripts, Quarto and R Markdown.
 
 +++
 
 ### [The classic editor →](?doc=examples/classic-editor.nb.md)
 
-[![The classic editor](thumbs/classic-editor.png)](?doc=examples/classic-editor.nb.md)
-
-The two editing modes — the cell-by-cell notebook and the whole-document classic editor.
-
-+++
-
-### [Import your notebooks →](?doc=examples/import.nb.md)
-
-Open Jupyter `.ipynb`, Quarto/R Markdown, or MATLAB `.m` live scripts — converted to `.nb.md` in the browser.
+The whole file in one editor, with the app beside it.

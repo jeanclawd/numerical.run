@@ -1,52 +1,38 @@
 # Wave explorer
 
-A `.nb.md` notebook. Switch to **App** mode to use it as a Streamlit-style app —
-either way, every interaction reruns the whole document top-to-bottom on one
-RunMat WASM kernel.
+A notebook and an app in one file. In **App**, drag a slider: the whole document
+runs again, top to bottom.
 
-+++
+```python {jupyter.code-cell}
+import numpy as np
+import matplotlib.pyplot as plt
 
-Controls — drag the sliders in App mode, or run this cell and interact inline.
-
-```matlab {jupyter.code-cell}
-n    = 400;
-f    = nr_slider('frequency', 1, 8, 2, 0.5);
-damp = nr_slider('damping', 0, 1, 0.3, 0.05);
-kind = nr_selectbox('wave', {'sine', 'cosine', 'pulse'});
-env  = nr_checkbox('show envelope', true);
+f = nr.slider("frequency", 1.0, 8.0, 2.0, step=0.5)
+damping = nr.slider("damping", 0.0, 1.0, 0.3, step=0.05)
+shape = nr.selectbox("wave", ["sine", "cosine", "square"])
+envelope = nr.checkbox("show envelope", True)
 ```
-
-+++
 
 The signal and its plot:
 
-```matlab {jupyter.code-cell}
-x = linspace(0, 2*pi, n);
-e = gather(exp(-damp * x));
-if strcmp(kind, 'sine')
-    y = gather(sin(f * x) .* e);
-elseif strcmp(kind, 'cosine')
-    y = gather(cos(f * x) .* e);
-else
-    y = gather(sign(sin(f * x)) .* e);
-end
+```python {jupyter.code-cell}
+x = np.linspace(0, 2 * np.pi, 400)
+decay = np.exp(-damping * x)
+wave = {"sine": np.sin, "cosine": np.cos, "square": lambda t: np.sign(np.sin(t))}[shape]
+y = wave(f * x) * decay
 
-figure;
-plot(x, y, 'LineWidth', 2);
-if env
-    hold on; plot(x, e, 'r--'); plot(x, -e, 'r--');
-end
-title(sprintf('%s, f = %.1f, damping = %.2f', kind, f, damp));
-xlabel('x');
-nr_figure();
+fig, ax = plt.subplots(figsize=(7, 3.2))
+ax.plot(x, y, color="#6d5cf6", lw=2)
+if envelope:
+    ax.plot(x, decay, "--", x, -decay, "--", color="#a855f7", lw=1)
+ax.set(title=f"{shape}, f = {f:g}, damping = {damping:g}", xlabel="x")
+ax.grid(alpha=0.3)
 ```
 
-+++
+Cells share one session, so `y` is still here:
 
-Summary metrics:
-
-```matlab {jupyter.code-cell}
-nr_metric('peak', max(y), '%.3f');
-nr_metric('mean |y|', mean(abs(y)), '%.3f');
-nr_text('%d points, wave energy %.2f', n, sum(y.^2));
+```python {jupyter.code-cell}
+nr.metric("peak", y.max(), fmt=".3f")
+nr.metric("mean |y|", np.abs(y).mean(), fmt=".3f")
+nr.metric("energy", (y ** 2).sum(), fmt=".1f")
 ```

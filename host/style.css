@@ -7,7 +7,7 @@
   --edge: #e3e6ea;
   --ink: #1a1d23;
   --muted: #6b7280;
-  --accent: #6d5cf6;         /* RunMat family blue→purple */
+  --accent: #6d5cf6;         /* blue→purple */
   --accent-2: #8b5cf6;
   --accent-ink: #ffffff;
   --grad: linear-gradient(90deg, #3b82f6, #6366f1, #8b5cf6, #a855f7);
@@ -120,6 +120,7 @@ main { flex: 1; display: flex; justify-content: center; padding: 2rem 1rem 3rem;
   padding: 0.7rem 0.9rem;
   margin: 0.6rem 0;
   font: 12.5px/1.5 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;        /* keep traceback lines */
   color: #d33;
 }
 
@@ -156,7 +157,15 @@ main { flex: 1; display: flex; justify-content: center; padding: 2rem 1rem 3rem;
 .nr-image-stub { color: var(--muted); }
 
 .nr-figure { margin: 0.8rem 0; }
-.nr-figure svg { max-width: 100%; height: auto; border: 1px solid var(--edge); border-radius: 8px; }
+.nr-figure svg, .nr-figure img { max-width: 100%; height: auto; }
+.nr-figure svg { color: var(--ink); fill: currentColor; }   /* black ink in a figure follows the page */
+.nr-figure img { background: #fff; border-radius: 8px; }
+
+/* Python is starting: the prose is already there, this marks what is coming */
+.nr-loading { display: flex; align-items: center; gap: 0.6rem; margin: 0.8rem 0; padding: 0.7rem 0.9rem; border: 1px dashed var(--edge); border-radius: 8px; color: var(--muted); font-size: 0.82rem; }
+.nr-loading .spin { width: 0.85rem; height: 0.85rem; flex: none; border: 2px solid var(--edge); border-top-color: var(--accent); border-radius: 50%; animation: nr-spin 0.9s linear infinite; }
+@keyframes nr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .nr-loading .spin { animation: none; } }
 
 .nr-metric-row { display: flex; gap: 0.8rem; flex-wrap: wrap; margin: 0.6rem 0; }
 .nr-metric {
@@ -427,7 +436,3 @@ main:has(#app:not([hidden]) .has-sidebar) { }   /* app sidebar handled by base s
 /* per-cell Run button (notebook stateful execution) */
 .cell-bar .icon.run { color: var(--accent); font-weight: 600; border: 1px solid var(--edge); }
 .cell-bar .icon.run:hover { background: var(--grad); color: var(--accent-ink); border-color: transparent; }
-
-/* heatmap (nr_heatmap) — a plasma-colored canvas scaled to the column width */
-.nr-heatmap canvas { width: 100%; height: auto; display: block; border: 1px solid var(--edge); border-radius: 8px; }
-.nr-heatmap { margin: 0.8rem 0; }

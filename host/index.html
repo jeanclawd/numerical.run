@@ -7,7 +7,7 @@
   <title>numerical.run</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=__V__">
   <link rel="stylesheet" href="./style.css?v=__V__">
-  <script>window.NUMCFG = { runtime: '__RUNTIME__', figrender: '__FIGRENDER__', monaco: '__MONACO__' };</script>
+  <script>window.NUMCFG = { monaco: '__MONACO__', pyodide: '__PYODIDE__', pyc: '__PYC__' };</script>
   <style>
     html, body { height: 100%; margin: 0; }
     [hidden] { display: none !important; }
@@ -66,6 +66,7 @@
     #editor { flex: 1; min-height: 0; }
     .preview { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
     #pv-app { padding: 1.4rem 1.2rem 3rem; max-width: 46rem; margin: 0 auto; }
+    #pv-app:has(.has-sidebar) { max-width: none; padding: 0; }   /* the sidebar sits at the edge */
     /* full-width bottom bar (a body child, not inside the flex-row #stage — else
        it lays out as a column to the RIGHT of the content) */
     .statusbar { flex: none; display: flex; gap: 1rem; align-items: center; padding: 0.35rem 0.9rem; border-top: 1px solid var(--edge); background: var(--panel); font: 11.5px ui-monospace, Menlo, monospace; color: var(--muted); }
@@ -124,6 +125,11 @@
       html:has(#stage.classic), body:has(#stage.classic) { height: auto; overflow: visible; }
       header .tag { display: none; }
     }
+    @media (max-width: 480px) {   /* keep the header on one line */
+      header { padding: .5rem .6rem; gap: .5rem; flex-wrap: nowrap; }
+      header .seg { flex: none; } header .seg button { padding: .32rem .45rem; } #share-btn { padding: .3rem .5rem; }
+      header .wordmark { font-size: .95rem; } header .spacer { display: none; } header .wordmark { margin-right: auto; }
+    }
   </style>
 </head>
 <body data-v="__V__">
@@ -145,7 +151,7 @@
     </section>
     <div id="cells"></div>
     <section class="pane right">
-      <div class="preview"><div id="pv-app"><div class="tag" style="padding:2rem 1rem">loading the RunMat&nbsp;0.6.2 runtime (69&nbsp;MB, cached after first visit)…</div></div></div>
+      <div class="preview"><div id="pv-app"><div class="tag" style="padding:2rem 1rem">loading…</div></div></div>
     </section>
   </main>
   <div class="statusbar" id="statusbar"><span id="status2"></span><span class="spacer"></span><span id="dev-time"></span></div>
