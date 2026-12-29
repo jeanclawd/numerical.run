@@ -48,6 +48,7 @@ with sync_playwright() as p:
 
     pg = visit("")
     check(not pg.errors() and len(pg.workers) == 0, "gallery: opens without starting Python")
+    pg.wait_for_load_state("networkidle")
     broken = pg.evaluate("[...document.images].filter(i => !i.naturalWidth).map(i => i.src)")
     check(not broken, f"gallery: pictures load {broken or ''}")
     links = pg.evaluate("[...document.querySelectorAll('#pv-app a')].map(a => a.getAttribute('href')).filter(h => h.startsWith('?doc='))")
