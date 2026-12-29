@@ -1,6 +1,6 @@
 /* numerical.run Python kernel — Pyodide in a (module) Web Worker.
  *
- * Messages in (from pykernel.js):
+ * Messages in (from kernel.js):
  *   {type:'init', id, indexURL, nr, pycURL?, code?}    load Pyodide (bytecode builds from pycURL), install nr;
  *                                                      start downloading the packages `code` imports
  *   {type:'exec', id, code, state, fresh, preload?}    run one cell; fresh=true starts a new namespace;
@@ -23,6 +23,11 @@ const post = (m) => self.postMessage(m);
 const SETUP = `
 import os, sys, io, json, math
 os.environ.setdefault("MPLBACKEND", "Agg")
+# Figures have no background of their own, so they sit on a light or a dark page.
+os.environ["MPLCONFIGDIR"] = "/home/pyodide/.mpl"
+os.makedirs("/home/pyodide/.mpl", exist_ok=True)
+with open("/home/pyodide/.mpl/matplotlibrc", "w") as f:
+    f.write("figure.facecolor: none\\naxes.facecolor: none\\nsavefig.facecolor: none\\nlegend.frameon: False\\n")
 import nr
 
 class _NrOut(io.TextIOBase):
@@ -58,6 +63,8 @@ def _nr_display(value):
         mod = type(value[0]).__module__ or ""
     if mod.startswith("matplotlib"):      # a Figure, Axes or list of lines: _nr_end places the figure
         return
+    if hasattr(value, "to_frame") and hasattr(value, "index"):   # a pandas Series
+        value = value.to_frame()
     if hasattr(value, "columns") and hasattr(value, "head"):
         nr.dataframe(value); return
     nr._emit(type="raw", text=repr(value))
@@ -95,7 +102,7 @@ function newNamespace() {
   if (ns) ns.destroy();
   ns = pyodide.globals.get('dict')();
   ns.set('__name__', '__main__');
-  ns.set('nr', pyodide.pyimport('nr'));      // nr.* is always there, like nr_* in MATLAB
+  ns.set('nr', pyodide.pyimport('nr'));      // nr.* is always there, no import needed
 }
 
 // Bytecode builds (scripts/build-pyc.mjs): Pyodide's own wheels and stdlib are
@@ -159,15 +166,33 @@ async function init({ indexURL, nr, pycURL, code }) {
   return { ms: Math.round(performance.now() - t0), loadMs: Math.round(tLoad), version: pyodide.version, bytecode };
 }
 
-async function exec({ code, state, fresh, preload }) {
+// Notebook lines that are not Python. `%pip install x` (or `!pip …`) installs from
+// PyPI; settings such as `%matplotlib inline` have nothing to do here. Each becomes
+// a comment, so line numbers in tracebacks stay right.
+function magics(code) {
+  const pip = [];
+  const source = code.replace(/^[%!]pip install (.+)$/gm, (line, args) => {
+    pip.push(...args.replace(/\s#.*$/, '').split(/\s+/).filter((a) => a && !a.startsWith('-')).map((a) => a.replace(/^["']|["']$/g, '')));
+    return `# ${line}`;
+  }).replace(/^%(matplotlib|config|load_ext|autoreload)\b.*$/gm, '# $&');
+  return { source, pip };
+}
+
+async function exec({ code: raw, state, fresh, preload }) {
   const t0 = performance.now();
+  const { source: code, pip } = magics(raw);
   if (fresh) newNamespace();
   // App runs pass every cell's source on the first cell, so all packages download
   // in one parallel batch instead of one batch per cell.
-  await pyodide.loadPackagesFromImports(preload || code, {
+  await pyodide.loadPackagesFromImports(preload ? magics(preload).source : code, {
     messageCallback: (m) => { if (/^Load/.test(m)) post({ type: 'status', text: m }); },
     errorCallback: () => {},
   });
+  if (pip.length) {
+    post({ type: 'status', text: `Installing ${pip.join(', ')}` });
+    await pyodide.loadPackage('micropip', { messageCallback: () => {} });
+    await pyodide.pyimport('micropip').install(pyodide.toPy(pip));
+  }
   pyodide.globals.get('_nr_begin')(JSON.stringify(state || {}));
   await pyodide.globals.get('_nr_exec')(code, ns);
   const elements = JSON.parse(pyodide.globals.get('_nr_end')());

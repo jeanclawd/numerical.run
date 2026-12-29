@@ -1,70 +1,50 @@
 # kNN playground
 
-Controls live in the sidebar (App mode). The script reruns on every change.
+How many neighbours should vote? The controls are in the sidebar (App).
 
-```matlab {jupyter.code-cell}
-nr_sidebar();
-nr_header('controls');
-k = nr_number_input('neighbours (k)', 5, 1, 15, 2);
-jit = nr_slider('jitter', 0, 0.8, 0.3, 0.05);
-metric = nr_radio('distance view', {'accuracy', 'errors'});
-show_table = nr_checkbox('show test points', true);
-nr_main();
+```python {jupyter.code-cell}
+nr.sidebar()
+nr.header("controls")
+k = nr.slider("neighbours (k)", 1, 41, 5, step=2)
+noise = nr.slider("noise", 0.05, 0.6, 0.3, step=0.05)
+show_errors = nr.checkbox("list the mistakes", False)
+nr.main()
 ```
 
-+++
+Two interleaved classes. The model learns on 70% of the points; the shaded areas are
+what it would answer everywhere else.
 
-Build two interleaved classes, split train/test, and classify with kNN:
+```python {jupyter.code-cell}
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_moons
+from sklearn.inspection import DecisionBoundaryDisplay
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
 
-```matlab {jupyter.code-cell}
-t = linspace(0, pi, 40);
-ax = gather(cos(t) + jit * sin(7 * t));
-ay = gather(sin(t) + jit * 0.8 * cos(11 * t));
-bx = gather(1 - cos(t) + jit * sin(9 * t));
-by = gather(0.35 - sin(t) + jit * 0.8 * cos(13 * t));
-X = [ax bx; ay by]';
-y = [zeros(40, 1); ones(40, 1)];
-ti = 1:4:80; tr = 1:80; tr(ti) = [];
-Xtr = X(tr, :); ytr = y(tr); ytr = ytr(:);
-Xte = X(ti, :); yte = y(ti); yte = yte(:);
+X, y = make_moons(300, noise=noise, random_state=0)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0)
+model = KNeighborsClassifier(k).fit(X_train, y_train)
 
-mu = mean(Xtr, 1); sg = std(Xtr, 0, 1);
-D = pdist2((Xte - mu) ./ sg, (Xtr - mu) ./ sg);
-yhat = zeros(numel(yte), 1);
-for i = 1:numel(yte)
-    [~, order] = sort(D(i, :));
-    yhat(i) = mode(ytr(order(1:k)));
-end
-good = abs(double(gather(yhat)) - yte) < 0.5;   % class match (== on tensors is flaky on RunMat 0.6.2)
-
-prev = nr_state('prev accuracy', mean(good));
-nr_state_set('prev accuracy', mean(good));
-
-figure;
-scatter(ax, ay, 26, 'filled'); hold on; scatter(bx, by, 26, 'filled');
-title(sprintf('k = %d, jitter = %.2f', k, jit));
-legend('class 0', 'class 1');
-nr_figure();
+fig, ax = plt.subplots(figsize=(7, 4))
+DecisionBoundaryDisplay.from_estimator(model, X, response_method="predict", cmap="cool", alpha=0.25, ax=ax)
+ax.scatter(*X_test.T, c=y_test, cmap="cool", s=28, edgecolor="black", lw=0.6)
+ax.set_title(f"k = {k}: test points over the decision areas")
 ```
 
-+++
+```python {jupyter.code-cell}
+train, test = model.score(X_train, y_train), model.score(X_test, y_test)
+nr.metric("accuracy, training", train, fmt=".1%")
+nr.metric("accuracy, test", test, fmt=".1%")
+nr.metric("gap", train - test, fmt=".1%")
+nr.caption("A large gap means the model learns the noise: try k = 1.")
+```
 
-Report accuracy and, optionally, the test points:
+```python {jupyter.code-cell}
+import pandas as pd
 
-```matlab {jupyter.code-cell}
-nr_columns(2);
-if strcmp(metric, 'accuracy')
-    nr_metric('test accuracy', mean(good), '%.4f', mean(good) - prev);
-else
-    nr_metric('errors', sum(~good), '%d');
-end
-nr_nextcol();
-nr_metric('train / test', numel(ytr), '%d + 20');
-nr_endcols();
-
-if show_table
-    nr_header('test points');
-    T = [Xte yte double(gather(yhat)) double(good)];
-    nr_dataframe(T, {'x', 'y', 'true', 'predicted', 'correct'});
-end
+predicted = model.predict(X_test)
+wrong = predicted != y_test
+if show_errors:
+    nr.dataframe(pd.DataFrame({"x": X_test[wrong, 0], "y": X_test[wrong, 1],
+                               "true class": y_test[wrong], "predicted": predicted[wrong]}).round(2))
 ```

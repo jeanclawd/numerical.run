@@ -1,29 +1,21 @@
-# Hello, numerical.run
+# Hello
 
-The smallest useful notebook: an input, some state, a button. Try **App** mode.
+The basics: an input, some state, a button. No package to load, so it starts fast.
 
-```matlab {jupyter.code-cell}
-name = nr_text_input('your name', 'world');
-nr_text('Hello, %s!', name);
+```python {jupyter.code-cell}
+name = nr.text_input("your name", "world")
+nr.text(f"Hello, {name}!")
 
-likes = nr_multiselect('favourite tools', {'runmat', 'streamlit', 'octave', 'python'}, {'runmat'});
-nr_text('you picked %d tool(s)', numel(likes));
+tools = nr.multiselect("favourite tools", ["numpy", "pandas", "scikit-learn", "matplotlib"], ["pandas"])
+nr.text(f"You picked {len(tools)}.")
 ```
 
-+++
+The document runs again on every click. What you put in `nr.state` stays.
 
-Session state survives reruns even though the whole document reruns each time —
-the value is baked back into the kernel between runs.
-
-```matlab {jupyter.code-cell}
-count = nr_state('clicks', 0);
-if nr_button('count me')
-    count = count + 1;
-    nr_state_set('clicks', count);
-end
-nr_metric('button clicks', count, '%d');
+```python {jupyter.code-cell}
+if "clicks" not in nr.state:
+    nr.state["clicks"] = 0
+if nr.button("count me"):
+    nr.state["clicks"] += 1
+nr.metric("button clicks", nr.state["clicks"])
 ```
-
-+++
-
-_One `.nb.md` file, two modes, one in-browser kernel._

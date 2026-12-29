@@ -1,5 +1,5 @@
 # numerical.run on Netlify — a static single-page app.
-# The heavy assets (RunMat wasm + Monaco) are served from jsDelivr; the small
+# The heavy assets (Pyodide + Monaco) are served from jsDelivr; the small
 # app files are published from dist/. netlify-build.sh assembles dist/.
 
 [build]

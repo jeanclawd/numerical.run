@@ -1,86 +1,58 @@
-/* numerical.run — single-page app (v0.2.0).
+/* numerical.run: the page.
  *
- * Bilingual: a document's code cells run on RunMat (```matlab) or on Python via
- * Pyodide (```python). The kernel is picked per document (front matter
- * `kernel:`, else the first code cell's language) and loaded only when needed —
- * a document with no code cells (the gallery) loads none.
+ * One Python notebook (.nb.md), two views of it: Notebook to write, App to use.
  *
- * The document is one .nb.md; the EDITOR is chosen by a URL param, no button:
- *   ?editor=notebook  (default) — the notebook IS the editor: editable cells
- *                                 (Monaco per code cell) with outputs inline.
- *   ?editor=classic              — one Monaco over the whole .nb.md + an App
- *                                 preview beside it (no notebook view).
- *
- * Orthogonally, ?edit toggles authoring vs. the rendered App (View ▸ / ✎ Edit).
- * A bare URL with no shared document opens straight into the editor; a shared
- * document (#code=/?gist=) opens as the App unless ?edit is present.
- *
- * Document source: #code=<base64> | ?code= | ?gist=<id|raw-url> | built-in default.
+ * Everything is in the URL:
+ *   #code=<base64> | ?gist=<id> | ?doc=<url>   the document; none of them: the gallery
+ *   ?new                                       a blank notebook
+ *   ?edit                                      open in the notebook, not the app
+ *   ?editor=classic                            edit the whole file in one editor
  */
 
 const V = document.body.dataset.v || String(Date.now());
-const APP_VERSION = 'v0.6.2';   // numerical.run release — bump on each release
+const APP_VERSION = 'v0.7.0';   // numerical.run release — bump on each release
 const CFG = window.NUMCFG || {};
-const RUNTIME = CFG.runtime || './runtime';
-const FIGR = CFG.figrender || './runtime/figrender.mjs';
 const MONACO = CFG.monaco || './monaco';
 const PYODIDE = (CFG.pyodide && !CFG.pyodide.startsWith('__')) ? CFG.pyodide : 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
 const PYC = (CFG.pyc && !CFG.pyc.startsWith('__')) ? CFG.pyc : null;   // precompiled wheels + stdlib (scripts/build-pyc.mjs)
 const q = (s) => document.querySelector(s);
-const status = (t) => { const s = q('#status2'); if (s) s.textContent = t; };
+const status = (t) => { for (const s of document.querySelectorAll('#status2, .nr-loading-text')) s.textContent = t; };
 const b64encode = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const b64decode = (s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 
-const EXAMPLES = ['waves.nb.md', 'signal.nb.md', 'knn.nb.md', 'hello.nb.md', 'python.nb.md'];
-const DEFAULT_DOC = `# numerical.run
+const MATLAB_BRANCH = 'https://github.com/jeanclawd/numerical.run/tree/matlab';
+const DEFAULT_DOC = `# Untitled
 
-A \`.nb.md\` notebook that runs entirely in your browser on the RunMat WASM
-kernel. Edit the cells; hit **Run** (⌘/Ctrl+Enter). Toggle **App** to see it rendered.
+A Python notebook that runs in your browser. Edit a cell and hit **▸ Run**
+(⌘/Ctrl+Enter), then switch to **App** to use it.
 
-\`\`\`matlab {jupyter.code-cell}
-f = nr_slider('frequency', 1, 8, 3, 0.5);
-x = linspace(0, 2*pi, 400);
-figure; plot(x, sin(f * x)); nr_figure();
-nr_metric('frequency', f, '%g');
+\`\`\`python {jupyter.code-cell}
+import numpy as np
+import matplotlib.pyplot as plt
+
+f = nr.slider("frequency", 1, 8, 3)
+x = np.linspace(0, 2 * np.pi, 400)
+plt.plot(x, np.sin(f * x))
 \`\`\`
 `;
 
 // ---------------------------------------------------------------- imports + kernel
 const { createKernel } = await import(`./kernel.js?v=${V}`);
-const { createPyKernel, isPython } = await import(`./pykernel.js?v=${V}`);
 const { renderElements } = await import(`./render.js?v=${V}`);
-const { parseNbMd, serializeNbMd, newCell } = await import(`./nbmd.js?v=${V}`);
+const { parseNbMd, serializeNbMd, newCell, isPython, savedElements } = await import('./nbmd.js');
 const { mdToHtml } = await import(`./md.js?v=${V}`);
 const { toNbMd } = await import(`./importers.js?v=${V}`);
 
-// One kernel per language, created on first use and kept for the page's lifetime.
-const kernels = {};
-let kernel = null;                    // the current document's kernel (null: no code cells)
-let lang = 'matlab';                  // the current document's language: 'matlab' | 'python'
-function docLang(d) {
-  const fm = /^kernel:\s*([\w-]+)/m.exec(d.frontmatter || '');
-  const l = fm ? fm[1] : (d.cells.find((c) => c.kind === 'code')?.lang || 'matlab');
-  return isPython(l) ? 'python' : 'matlab';
-}
-function getKernel(l, d = doc) {
-  if (!kernels[l]) {
-    q('#pv-app').innerHTML = `<div class="tag" style="padding:2rem 1rem">${l === 'python'
-      ? 'loading Python (Pyodide, about 6&nbsp;MB, cached after first visit)…'
-      : 'loading the RunMat&nbsp;0.6.2 runtime (69&nbsp;MB, cached after first visit)…'}</div>`;
-    kernels[l] = l === 'python'
-      ? createPyKernel({ statusEl: q('#status2'), pyodideUrl: PYODIDE, pycUrl: PYC, code: d.cells.filter((c) => c.kind === 'code').map((c) => c.source).join('\n'), nrUrl: `./nr.py?v=${V}`, workerUrl: `./pyworker.js?v=${V}`, renderUrl: `./render.js?v=${V}`, appVersion: APP_VERSION })
-      : (async () => createKernel({
-          statusEl: q('#status2'), runtimeUrl: RUNTIME, figrenderUrl: `${FIGR}?v=${V}`,
-          renderUrl: `./render.js?v=${V}`, library: await (await fetch(`./lib.m?v=${V}`)).text(),
-          appVersion: APP_VERSION,
-        }))();
-  }
-  return kernels[l];
-}
-async function useKernel(d) {
-  lang = docLang(d);
-  const needed = d.cells.some((c) => c.kind === 'code') || editing;
-  kernel = needed ? await getKernel(lang, d) : null;
+const isCode = (c) => c.kind === 'code';
+const canRun = (c) => isCode(c) && isPython(c.lang);
+
+// One Python, started when a document first needs it: the gallery starts none.
+let kernel = null, starting = null;
+function startKernel() {
+  return starting ??= createKernel({
+    status, pyodideUrl: PYODIDE, pycUrl: PYC, nrUrl: `./nr.py?v=${V}`, workerUrl: `./worker.js?v=${V}`,
+    code: doc.cells.filter(canRun).map((c) => c.source).join('\n'), appVersion: APP_VERSION,
+  }).then((k) => (kernel = k), (err) => { starting = null; throw err; });
 }
 
 // ---------------------------------------------------------------- state
@@ -88,7 +60,8 @@ let editorMode = 'notebook';          // 'notebook' | 'classic'  (URL: ?editor=)
 let editing = false;                  // authoring vs. App view  (URL: ?edit)
 let doc = { frontmatter: null, cells: [] };
 let source = '';
-let lastByCell = new Map();
+let lastByCell = new Map();           // cell index -> elements of its last run
+let ran = false;                      // has Python run this document yet?
 let blobEditor = null, monacoReady = false;
 const cellEditors = new Map();
 const mdEditing = new Set();          // markdown cell ids currently open in an editor
@@ -99,18 +72,34 @@ const counters = {};
 // ---------------------------------------------------------------- run + render
 function currentSource() { return editing && editorMode === 'notebook' ? serializeNbMd(doc) : (blobEditor ? blobEditor.getValue() : source); }
 async function runAll() {
-  await useKernel(doc);
-  if (!kernel) { lastByCell = new Map(); status('ran'); render(); return; }
+  if (!doc.cells.some(canRun)) { ran = true; status('ready'); render(); return; }
+  render();                                        // prose and saved results first, then Python
+  try { await startKernel(); }
+  catch (err) { ran = true; lastByCell = new Map([[doc.cells.findIndex(canRun), [{ type: 'error', text: `Python did not start: ${err.message}\nCheck the connection, then reload the page.` }]]]); render(); return; }
   status('running…'); const t0 = performance.now();
-  const byCell = await kernel.runAll(doc.cells);
-  lastByCell = byCell; const e = q('#dev-time'); if (e) e.textContent = `${Math.round(performance.now() - t0)} ms`; status('ran'); render();
+  const first = !ran;                              // the first run shows each cell as it finishes
+  lastByCell = await kernel.runAll(doc.cells, (i, byCell) => { if (first) { lastByCell = byCell; render(); } }); ran = true;
+  const e = q('#dev-time'); if (e) e.textContent = `${Math.round(performance.now() - t0)} ms`;
+  status('ran'); render();
 }
-async function loadText(text) { source = text; doc = parseNbMd(text); await useKernel(doc); syncEditors(); runAll(); }
+async function loadText(text) { source = text; doc = parseNbMd(text); syncEditors(); runAll(); }
 function render() { (editing && editorMode === 'notebook') ? renderCellsOutputs() : renderApp(); }
 
+// What a code cell shows: its last run, or before the first one its saved results.
+function outputs(cell, i = doc.cells.indexOf(cell)) {
+  if (!canRun(cell)) return [{ type: 'caption', text: `${cell.lang} cell, shown but not run: numerical.run runs Python` }];
+  return lastByCell.get(i) ?? (ran ? [] : savedElements(cell));
+}
 function renderApp() {
   const elements = [];
-  doc.cells.forEach((cell, i) => { if (cell.kind === 'markdown') elements.push({ type: 'text', html: mdToHtml(cell.source) }); else elements.push(...(lastByCell.get(i) ?? [])); });
+  if (doc.cells.some((c) => isCode(c) && c.lang === 'matlab')) elements.push({ type: 'text', html: mdToHtml(`> This notebook is written in MATLAB. numerical.run now runs Python; the MATLAB version is kept on [its own branch](${MATLAB_BRANCH}).`) });
+  let waiting = !ran && doc.cells.some(canRun);
+  doc.cells.forEach((cell, i) => {
+    if (!isCode(cell)) { elements.push({ type: 'text', html: mdToHtml(cell.source) }); return; }
+    if (!canRun(cell)) elements.push({ type: 'code', text: cell.source });
+    if (waiting && canRun(cell) && !lastByCell.has(i)) { elements.push({ type: 'loading', text: q('#status2').textContent || 'loading Python…' }); waiting = false; }
+    elements.push(...outputs(cell, i));
+  });
   renderElements(q('#pv-app'), elements, appSetState);
 }
 function appSetState(label, value, opts = {}) { kernel.markWidget(label, value, opts.once); kernel.runAll(doc.cells).then((byCell) => { lastByCell = byCell; render(); }); }
@@ -129,7 +118,7 @@ async function ensureMonaco() {
 }
 const theme = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'vs-dark' : 'vs');
 const CELL_OPTS = (cell) => ({
-  language: cell?.kind === 'code' && isPython(cell.lang) ? 'python' : 'markdown', theme: theme(), fontSize: 13, lineHeight: 19, minimap: { enabled: false },
+  language: isCode(cell) ? cell.lang : 'markdown', theme: theme(), fontSize: 13, lineHeight: 19, minimap: { enabled: false },
   lineNumbers: 'off', wordWrap: 'on', folding: false, tabSize: 4, automaticLayout: true, scrollBeyondLastLine: false,
   overviewRulerLanes: 0, hideCursorInOverviewRuler: true, renderLineHighlight: 'none', contextmenu: false,
   scrollbar: { vertical: 'hidden', horizontal: 'hidden', handleMouseWheel: false, verticalScrollbarSize: 0, horizontalScrollbarSize: 0 },
@@ -157,7 +146,6 @@ function autoHeight(ed, el) { el.style.height = (ed.getContentHeight() + 2) + 'p
 // (widget) cell does not steal focus.
 function insertAt(index, kind, src = '') {
   const cell = newCell(kind, src);
-  if (kind === 'code') cell.lang = lang;                 // new cells speak the document's language
   doc.cells.splice(index, 0, cell);
   if (kind === 'markdown') mdEditing.add(cell.id);
   else if (!src) pendingFocus = cell.id;
@@ -166,7 +154,7 @@ function insertAt(index, kind, src = '') {
 }
 function insertWidgetAt(index, w) {
   const { name, label } = uniq(w.kind);
-  const cell = insertAt(index, 'code', (lang === 'python' ? w.py : w.snip)(name, label));
+  const cell = insertAt(index, 'code', w.py(name, label));
   runCellById(cell);                       // render the widget immediately
 }
 // A gap control: a subtle "+" that expands to Code / Text / Widget▸ and inserts
@@ -215,14 +203,14 @@ function cellNode(cell) {
   const badge = document.createElement('span'); badge.className = 'nbc-badge'; badge.textContent = cell.kind === 'code' ? 'code' : 'md';
   const sp = document.createElement('span'); sp.style.flex = '1';
   const del = document.createElement('button'); del.className = 'nbc-btn'; del.textContent = '✕'; del.title = 'delete'; del.onclick = () => { doc.cells = doc.cells.filter((c) => c !== cell); renderCells(); };
-  if (cell.kind === 'code') { const r = document.createElement('button'); r.className = 'nbc-btn'; r.textContent = '▸ Run'; r.onclick = () => runCellById(cell); head.append(r); }
+  if (canRun(cell)) { const r = document.createElement('button'); r.className = 'nbc-btn'; r.textContent = '▸ Run'; r.onclick = () => runCellById(cell); head.append(r); }
   head.append(badge, sp, del); box.appendChild(head);
 
   if (cell.kind === 'code') {
     const edEl = document.createElement('div'); edEl.className = 'cell-ed'; box.appendChild(edEl);
     const ed = monaco.editor.create(edEl, { value: cell.source, ...CELL_OPTS(cell) });
     cellEditors.set(cell.id, ed);
-    ed.onDidChangeModelContent(() => { cell.source = ed.getValue(); });
+    ed.onDidChangeModelContent(() => { cell.source = ed.getValue(); doc.cells.forEach((c) => delete c.outputs); });   // saved results are now out of date
     ed.onDidContentSizeChange(() => autoHeight(ed, edEl));
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCellById(cell));
     requestAnimationFrame(() => autoHeight(ed, edEl));
@@ -251,11 +239,11 @@ function cellNode(cell) {
   }
   return box;
 }
-async function runCellById(cell) { if (!kernel) await useKernel(doc); status('running cell…'); kernel.runCell(cell).then((els) => { lastByCell.set(doc.cells.indexOf(cell), els); updateCellOut(cell); status('ran cell'); }); }
-// Per-cell output renders INLINE — drop nr_sidebar/nr_main region routing, which
+async function runCellById(cell) { if (!canRun(cell)) return; await startKernel(); ran = true; status('running cell…'); kernel.runCell(cell).then((els) => { lastByCell.set(doc.cells.indexOf(cell), els); updateCellOut(cell); status('ran cell'); }); }
+// Per-cell output renders INLINE: drop nr.sidebar/nr.main region routing, which
 // only makes sense for the whole-app view (a full-height sticky sidebar inside a
 // single cell's output looks broken).
-function cellElements(cell) { return (lastByCell.get(doc.cells.indexOf(cell)) ?? []).filter((e) => e.type !== 'region'); }
+function cellElements(cell) { return outputs(cell).filter((e) => e.type !== 'region'); }
 function updateCellOut(cell) { const out = document.querySelector(`[data-cell-out="${cell.id}"]`); if (!out) return; out.innerHTML = ''; const els = cellElements(cell); if (els.length) renderElements(out, els, cellSetState(cell)); }
 function renderCellsOutputs() { doc.cells.forEach((cell) => { if (cell.kind === 'code') updateCellOut(cell); }); }
 
@@ -295,23 +283,23 @@ async function fetchGist(ref) {
   const id = ref.split('/').pop();
   const r = await fetch(`https://api.github.com/gists/${id}`); if (!r.ok) throw new Error(`gist API HTTP ${r.status}`);
   const files = Object.values((await r.json()).files || {}); if (!files.length) throw new Error('gist has no files');
-  const pick = files.find((f) => /\.nb\.md$/.test(f.filename)) || files.find((f) => /\.(md|ipynb|qmd|rmd|m)$/i.test(f.filename)) || files[0];
+  const pick = files.find((f) => /\.nb\.md$/.test(f.filename)) || files.find((f) => /\.(md|ipynb|qmd|rmd|py)$/i.test(f.filename)) || files[0];
   const content = (pick.truncated && pick.raw_url) ? await (await fetch(pick.raw_url)).text() : pick.content;
   return toNbMd(content, pick.filename);   // convert foreign formats to .nb.md
 }
 
 // ---------------------------------------------------------------- WYSIWYG palette
 const WIDGETS = [
-  { kind: 'slider', bind: true, label: 'Slider', snip: (n, l) => `${n} = nr_slider('${l}', 0, 10, 5);`, py: (n, l) => `${n} = nr.slider('${l}', 0, 10, 5)` },
-  { kind: 'number_input', bind: true, label: 'Number', snip: (n, l) => `${n} = nr_number_input('${l}', 1);`, py: (n, l) => `${n} = nr.number_input('${l}', 1)` },
-  { kind: 'checkbox', bind: true, label: 'Checkbox', snip: (n, l) => `${n} = nr_checkbox('${l}', true);`, py: (n, l) => `${n} = nr.checkbox('${l}', True)` },
-  { kind: 'selectbox', bind: true, label: 'Select', snip: (n, l) => `${n} = nr_selectbox('${l}', {'one','two','three'});`, py: (n, l) => `${n} = nr.selectbox('${l}', ['one', 'two', 'three'])` },
-  { kind: 'radio', bind: true, label: 'Radio', snip: (n, l) => `${n} = nr_radio('${l}', {'a','b','c'});`, py: (n, l) => `${n} = nr.radio('${l}', ['a', 'b', 'c'])` },
-  { kind: 'text_input', bind: true, label: 'Text input', snip: (n, l) => `${n} = nr_text_input('${l}', '');`, py: (n, l) => `${n} = nr.text_input('${l}', '')` },
-  { kind: 'button', bind: false, label: 'Button', snip: (n, l) => `if nr_button('${l}')\n    disp('${l} clicked');\nend`, py: (n, l) => `if nr.button('${l}'):\n    print('${l} clicked')` },
-  { kind: 'metric', bind: false, label: 'Metric', snip: (n, l) => `nr_metric('${l}', 42);`, py: (n, l) => `nr.metric('${l}', 42)` },
-  { kind: 'figure', bind: false, label: 'Figure', snip: () => `figure;\nplot(1:20, (1:20).^2);\nnr_figure();`, py: () => `import matplotlib.pyplot as plt\nplt.plot(range(1, 21), [i ** 2 for i in range(1, 21)])\nnr.pyplot()` },
-  { kind: 'text', bind: false, label: 'Text', snip: (n, l) => `nr_text('${l}');`, py: (n, l) => `nr.text('${l}')` },
+  { kind: 'slider', bind: true, label: 'Slider', py: (n, l) => `${n} = nr.slider('${l}', 0, 10, 5)` },
+  { kind: 'number_input', bind: true, label: 'Number', py: (n, l) => `${n} = nr.number_input('${l}', 1)` },
+  { kind: 'checkbox', bind: true, label: 'Checkbox', py: (n, l) => `${n} = nr.checkbox('${l}', True)` },
+  { kind: 'selectbox', bind: true, label: 'Select', py: (n, l) => `${n} = nr.selectbox('${l}', ['one', 'two', 'three'])` },
+  { kind: 'radio', bind: true, label: 'Radio', py: (n, l) => `${n} = nr.radio('${l}', ['a', 'b', 'c'])` },
+  { kind: 'text_input', bind: true, label: 'Text input', py: (n, l) => `${n} = nr.text_input('${l}', '')` },
+  { kind: 'button', bind: false, label: 'Button', py: (n, l) => `if nr.button('${l}'):\n    print('${l} clicked')` },
+  { kind: 'metric', bind: false, label: 'Metric', py: (n, l) => `nr.metric('${l}', 42)` },
+  { kind: 'figure', bind: false, label: 'Figure', py: () => `import matplotlib.pyplot as plt\nplt.plot([i ** 2 for i in range(20)])` },
+  { kind: 'text', bind: false, label: 'Text', py: (n, l) => `nr.text('${l}')` },
 ];
 function uniq(kind) { counters[kind] = (counters[kind] || 0) + 1; return { name: `${kind}${counters[kind]}`, label: `${kind} ${counters[kind]}` }; }
 // (widgets are inserted via the between-cell "+" — see insertControl/widgetMenu)
@@ -369,12 +357,9 @@ function wire() {
     if (!copied) prompt('share link:', url);
   });
 
-  // Follow the OS/browser color scheme: re-theme figures (from cached scenes,
-  // no kernel re-run) + Monaco, then re-render the current surface.
+  // Figures follow the page's colors by themselves; only Monaco needs telling.
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    kernel?.reRenderFigures(lastByCell, kernel.pageTheme());
     if (monacoReady && window.monaco) monaco.editor.setTheme(theme());
-    render();
   });
 }
 
@@ -393,7 +378,7 @@ async function boot() {
   try {
     if (code) source = b64decode(code);
     else if (gist) source = await fetchGist(gist);
-    else if (docUrl && (/^https?:\/\//i.test(docUrl) || /\.(nb\.md|ipynb|qmd|rmd|md|m)(?:[?#]|$)/i.test(docUrl))) source = toNbMd(await fetchDoc(docUrl), docUrl);
+    else if (docUrl && (/^https?:\/\//i.test(docUrl) || /\.(nb\.md|ipynb|qmd|rmd|md|py)(?:[?#]|$)/i.test(docUrl))) source = toNbMd(await fetchDoc(docUrl), docUrl);
     else if (blank) source = DEFAULT_DOC;
     else { source = await fetchDoc(`./examples/gallery.nb.md?v=${V}`); isGallery = true; }   // bare URL → the gallery notebook
   } catch (e) { source = DEFAULT_DOC; status(`bad source: ${e.message}`); }
@@ -404,7 +389,8 @@ async function boot() {
   // notebook opens in the editor. ?edit always forces the editor.
   editing = wantEdit || (!shared && !isGallery);
   setStage(); updateURL();
-  await useKernel(doc);
+  if (doc.cells.some(canRun)) startKernel().catch(() => {});   // runAll shows the error
+  if (!editing) render();
   await syncEditors();
   runAll();
 }

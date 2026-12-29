@@ -1,109 +1,70 @@
-# Signal processing & mel spectrograms
+# From a sound to a mel spectrogram
 
-A tiny DSP pipeline running entirely in your browser on the RunMat kernel: build a
-chirp, look at its spectrum, design a **mel filterbank**, and compute a **mel
-spectrogram**. Drag the sliders (App mode) to hear the maths move.
+The picture that most speech models start from, built step by step with numpy.
 
-+++
+## 1 · A chirp
 
-## 1 · A chirp signal
+A tone that slides from one frequency to another, with some 50 Hz hum.
 
-A linear chirp sweeps from a start to an end frequency; we add a little 50 Hz hum.
+```python {jupyter.code-cell}
+import numpy as np
+import matplotlib.pyplot as plt
 
-```matlab {jupyter.code-cell}
-fs  = 8000;                       % sample rate (Hz)
-dur = 1.0;                        % seconds
-f0  = nr_slider('chirp start (Hz)', 100, 1000, 200, 50);
-f1  = nr_slider('chirp end (Hz)',   500, 3500, 2200, 50);
-hum = nr_slider('50 Hz hum', 0, 0.5, 0.1, 0.05);
+fs = 8000                                        # samples per second
+f0 = nr.slider("chirp start (Hz)", 100, 1000, 200, step=50)
+f1 = nr.slider("chirp end (Hz)", 500, 3500, 2200, step=50)
+hum = nr.slider("50 Hz hum", 0.0, 0.5, 0.1, step=0.05)
 
-t = (0:round(fs*dur)-1) / fs;
-phase = 2*pi * (f0*t + 0.5*(f1-f0)*t.^2/dur);   % linear-chirp phase
-x = sin(phase) + hum*sin(2*pi*50*t);
+t = np.arange(fs) / fs                           # one second
+x = np.sin(2 * np.pi * (f0 * t + (f1 - f0) * t**2 / 2)) + hum * np.sin(2 * np.pi * 50 * t)
 
-figure; plot(t, x); nr_figure();
-nr_text('%d samples at %d Hz', numel(x), fs);
+fig, ax = plt.subplots(figsize=(7, 2.2))
+ax.plot(t[:800], x[:800], color="#6d5cf6")
+ax.set(xlabel="time (s)", title="the first 100 ms")
 ```
 
-+++
+## 2 · Its spectrum
 
-## 2 · Magnitude spectrum
-
-The single-sided FFT magnitude — energy smeared across the swept band.
-
-```matlab {jupyter.code-cell}
-N    = numel(x);
-X    = abs(fft(x));
-half = 1:floor(N/2)+1;
-freq = (half-1) * fs / N;
-figure; plot(freq, X(half)); nr_figure();
-nr_caption('single-sided magnitude spectrum (Hz)');
+```python {jupyter.code-cell}
+fig, ax = plt.subplots(figsize=(7, 2.2))
+ax.plot(np.fft.rfftfreq(len(x), 1 / fs), np.abs(np.fft.rfft(x)), color="#6d5cf6", lw=1)
+ax.set(xlabel="frequency (Hz)", ylabel="magnitude")
 ```
 
-+++
+## 3 · A mel filterbank
 
-## 3 · Mel filterbank
+We hear pitch roughly on a log scale. These triangles are evenly spaced on the **mel**
+scale, so they get wider as the frequency rises.
 
-Human pitch perception is roughly logarithmic. A mel filterbank is a set of
-triangular windows, evenly spaced on the **mel** scale, that pool FFT bins into
-perceptual bands.
+```python {jupyter.code-cell}
+n_fft = 256
+n_mels = nr.slider("mel bands", 16, 48, 32, step=4)
 
-```matlab {jupyter.code-cell}
-nfft  = 256;
-nmels = nr_slider('mel bands', 16, 48, 32, 4);
-nbins = nfft/2 + 1;
-fbin  = (0:nbins-1) * fs / nfft;                 % Hz of each FFT bin
+bins = np.fft.rfftfreq(n_fft, 1 / fs)
+mel_max = 2595 * np.log10(1 + (fs / 2) / 700)
+edges = 700 * (10 ** (np.linspace(0, mel_max, n_mels + 2) / 2595) - 1)
+low, mid, high = edges[:-2, None], edges[1:-1, None], edges[2:, None]
+filters = np.clip(np.minimum((bins - low) / (mid - low), (high - bins) / (high - mid)), 0, None)
 
-melmax = 2595*log10(1 + (fs/2)/700);
-melpts = linspace(0, melmax, nmels+2);
-hzpts  = 700 .* (exp(melpts .* (log(10)/2595)) - 1);   % band edges in Hz
-
-fb = zeros(nmels, nbins);
-for m = 1:nmels
-    lo = hzpts(m); mid = hzpts(m+1); hi = hzpts(m+2);
-    for b = 1:nbins
-        f = fbin(b);
-        if f >= lo && f <= mid
-            fb(m,b) = (f - lo) / (mid - lo);
-        elseif f > mid && f <= hi
-            fb(m,b) = (hi - f) / (hi - mid);
-        end
-    end
-end
-
-figure; hold on;
-for m = 1:nmels
-    plot(fbin, fb(m,:));
-end
-nr_figure();
-nr_caption('%d triangular mel filters', nmels);
+fig, ax = plt.subplots(figsize=(7, 2.2))
+ax.plot(bins, filters.T, lw=1)
+ax.set(xlabel="frequency (Hz)", title=f"{n_mels} filters")
 ```
 
-+++
+## 4 · The mel spectrogram
 
-## 4 · Mel spectrogram
+Cut the sound into short windows, take the spectrum of each, and sum it through the
+filters.
 
-Slide a Hann window along the signal, FFT each frame, apply the filterbank, take
-the log — a `mel bands × frames` image. That's the front end of nearly every
-speech / audio model.
+```python {jupyter.code-cell}
+hop = n_fft // 2
+frames = np.lib.stride_tricks.sliding_window_view(x, n_fft)[::hop] * np.hanning(n_fft)
+power = np.abs(np.fft.rfft(frames)) ** 2
+mel = np.log10(filters @ power.T + 1e-6)
 
-```matlab {jupyter.code-cell}
-win = hann(nfft)';               % row window
-hop = nfft/2;
-starts  = 1:hop:(N - nfft);
-nframes = numel(starts);
-
-S = zeros(nmels, nframes);
-for j = 1:nframes
-    s0    = starts(j);
-    frame = x(s0:s0+nfft-1) .* win;
-    P     = abs(fft(frame)).^2;
-    P     = P(1:nbins);
-    melE  = fb * P';             % nmels x 1
-    S(:,j) = log10(melE + 1e-6);
-end
-
-nr_heatmap(S, sprintf('mel spectrogram — %d bands x %d frames', nmels, nframes));
-nr_metric('frames', nframes, '%d');
-nr_metric('mel bands', nmels, '%d');
+fig, ax = plt.subplots(figsize=(7, 3))
+ax.imshow(mel, origin="lower", aspect="auto", cmap="plasma", extent=[0, 1, 0, n_mels])
+ax.set(xlabel="time (s)", ylabel="mel band")
+nr.metric("windows", mel.shape[1])
+nr.metric("mel bands", mel.shape[0])
 ```

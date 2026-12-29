@@ -3,7 +3,7 @@
 // Pyodide's wheels and python_stdlib.zip ship .py source only, and the browser
 // can't keep bytecode between visits, so every import compiled numpy, pandas,
 // matplotlib and the stdlib from scratch: ~5 s before Python was even ready and
-// ~12 s more to import the scientific stack (docs/M0-pyodide-spike.md). This
+// ~12 s more to import the scientific stack (docs/cold-start.md). This
 // script rebuilds those archives "sourceless": every .py becomes an unchecked-hash
 // .pyc in its place (tracebacks keep file names and line numbers, not the source
 // text). The result is ~30% larger but imports 3-4x faster.
