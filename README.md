@@ -9,7 +9,11 @@ write it, an **app** to use it. Everything runs in the browser on
 [Pyodide](https://pyodide.org), so a link is all it takes to share an analysis: nothing
 to install, no server.
 
-![App: two scikit-learn models, a threshold slider and its cost](docs/app.png)
+[![Walkthrough: open a link, move the threshold of a model, read the code, add a cell and a slider, share, and open a Jupyter notebook](docs/media/v0.7.0.gif)](docs/media/v0.7.0.mp4)
+
+*v0.7.0 in 56 seconds, [also as an MP4](docs/media/v0.7.0.mp4), without sound. It is the real app and Python really runs; only the waits while Python starts are cut (see [cold start](docs/cold-start.md)).*
+
+![Six screens of v0.7.0: the gallery, a model as an app, a new cell in the notebook, a slider added from the menu, sharing, and an imported Jupyter notebook](docs/media/v0.7.0-screens.png)
 
 ## A document
 
@@ -41,7 +45,9 @@ numpy, pandas, scipy, scikit-learn, matplotlib and
 [the other Pyodide packages](https://pyodide.org/en/stable/usage/packages-in-pyodide.html)
 load when a cell imports them. `%pip install name` adds a pure-Python package from PyPI.
 
-![Notebook: editable cells with widgets and a figure](docs/notebook.png)
+| App | Notebook |
+| --- | --- |
+| ![Two scikit-learn models, a threshold slider and its cost](docs/app.png) | ![Editable cells with widgets and a figure](docs/notebook.png) |
 
 ## The address is the state
 

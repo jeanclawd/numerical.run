@@ -189,13 +189,14 @@ function widgetMenu(index) {
 }
 function renderCells() {
   rendering = true;
-  const root = q('#cells');
+  const root = q('#cells'), top = root.scrollTop;
   cellEditors.forEach((ed) => { try { ed.dispose(); } catch {} });
   cellEditors.clear(); root.innerHTML = '';
   root.appendChild(insertControl(0));
   doc.cells.forEach((cell, i) => { root.appendChild(cellNode(cell)); root.appendChild(insertControl(i + 1)); });
   rendering = false;
-  if (pendingFocus) { cellEditors.get(pendingFocus)?.focus(); pendingFocus = null; }
+  const focus = cellEditors.get(pendingFocus); pendingFocus = null;
+  requestAnimationFrame(() => { root.scrollTop = top; focus?.focus(); });   // after the editors got their height: stay in place
 }
 function cellNode(cell) {
   const box = document.createElement('div'); box.className = `nbc ${cell.kind}`;

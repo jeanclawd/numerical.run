@@ -66,6 +66,7 @@
     #editor { flex: 1; min-height: 0; }
     .preview { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
     #pv-app { padding: 1.4rem 1.2rem 3rem; max-width: 46rem; margin: 0 auto; }
+    #pv-app:has(.has-sidebar) { max-width: none; padding: 0; }   /* the sidebar sits at the edge */
     /* full-width bottom bar (a body child, not inside the flex-row #stage — else
        it lays out as a column to the RIGHT of the content) */
     .statusbar { flex: none; display: flex; gap: 1rem; align-items: center; padding: 0.35rem 0.9rem; border-top: 1px solid var(--edge); background: var(--panel); font: 11.5px ui-monospace, Menlo, monospace; color: var(--muted); }
