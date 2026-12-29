@@ -70,8 +70,8 @@ the shared document stays as it is.
 | `?gist=<id>` | a gist |
 | `?doc=<url>` | a file: `.nb.md`, `.ipynb`, `.py` with `# %%` cells, `.qmd`, `.Rmd`, `.md` |
 
-The gallery can also open a file from your device. Add `?edit` to open the notebook
-instead of the app, `?view=code` to open on the code, and `?editor=classic` to edit the
+The gallery can also open a file from your device. Add `&edit` to open the notebook
+instead of the app, `&view=code` to open on the code, and `&editor=classic` to edit the
 whole file in one editor.
 
 ## Layout
