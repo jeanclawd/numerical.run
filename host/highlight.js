@@ -1,4 +1,4 @@
-/* Python source -> colored, escaped HTML, for reading code without loading the editor. */
+/* Python source -> colored, escaped HTML, for the code boxes in Code. */
 
 const TOKEN = new RegExp([
   /(?<comment>#.*)/,
@@ -8,6 +8,7 @@ const TOKEN = new RegExp([
 ].map((r) => r.source).join('|'), 'g');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+export const plain = (src) => esc(String(src));
 export function highlight(src) {
   let out = '', at = 0;
   for (const m of String(src).matchAll(TOKEN)) {

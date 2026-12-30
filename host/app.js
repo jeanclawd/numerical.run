@@ -1,14 +1,13 @@
 /* numerical.run: the page.
  *
- * One Python notebook (.nb.md). A reader gets two views of it, App and Code, both
- * read-only. The author gets App and Notebook.
+ * One Python notebook (.nb.md) in two views: App and Code. There is no edit mode.
+ * Whoever types in Code changes their own copy; the document in the link stays as it is.
  *
  * Everything is in the URL:
  *   #z=<deflate, base64url> | #code=<base64> | ?gist=<id> | ?doc=<url>
  *                    the document; none of them: the gallery
  *   ?new             a blank notebook
- *   ?view=code       open on the code (read-only)
- *   ?edit            open in the notebook
+ *   ?view=code       open on the code (?edit does the same)
  *   ?editor=classic  edit the whole file in one editor
  */
 
@@ -47,6 +46,8 @@ plt.plot(x, np.sin(f * x))
 // ---------------------------------------------------------------- imports + kernel
 const { createKernel } = await import(`./kernel.js?v=${V}`);
 const { renderElements } = await import(`./render.js?v=${V}`);
+const { codeEditor } = await import(`./editor.js?v=${V}`);
+const { highlight, plain } = await import(`./highlight.js?v=${V}`);
 const { parseNbMd, serializeNbMd, newCell, isPython, savedElements, toOutputs, WIDGETS: INPUTS } = await import('./nbmd.js');
 const { mdToHtml } = await import(`./md.js?v=${V}`);
 const { toNbMd } = await import(`./importers.js?v=${V}`);
@@ -65,29 +66,31 @@ function startKernel() {
 
 // ---------------------------------------------------------------- state
 let editorMode = 'notebook';          // 'notebook' | 'classic'  (URL: ?editor=)
-let editing = false;                  // authoring vs. App view  (URL: ?edit)
+let editing = false;                  // Code vs. App view  (URL: ?view=code)
 let doc = { frontmatter: null, cells: [] };
 let source = '';
 let last = new Map();                 // cell id -> elements of its last run
 let ran = false;                      // has Python run this document yet?
-let reader = false;                   // a shared document: App | Code, read-only
-let showCode = false;                 // the reader's Code view  (URL: ?view=code)
+let original = null;                  // the text that was opened; null for a new notebook
+let touched = false;                  // does the document differ from it?
+let aside = null;                     // the changes that Undo took out, to bring them back
+let catchingUp = false;               // the App runs code that was changed in Code
 let isGallery = false;
 let failed = null;                    // why Python did not start
 let version = 0, cleanVersion = -1;   // equal when `last` is one run, top to bottom, of the code as it is
 let blobEditor = null, monacoReady = false;
-const cellEditors = new Map();
+const cellEditors = new Map();        // cell id -> its code box, in Code
 const mdEditing = new Set();          // markdown cell ids currently open in an editor
 let pendingFocus = null;              // code cell id to focus after the next render
-let rendering = false;                // guard: ignore blur events fired during a re-render
 const counters = {};
 
 // ---------------------------------------------------------------- run + render
 function currentSource() { return editing && editorMode === 'notebook' ? serializeNbMd(doc) : (blobEditor ? blobEditor.getValue() : source); }
 const hasSaved = () => doc.cells.some((c) => canRun(c) && c.outputs?.length);
 const saved = (cell) => (cell.saved ??= savedElements(cell));
+function touch() { touched = true; aside = null; showCopy(); }
 function edited() {                     // saved results no longer match the code
-  version++;
+  version++; touch();
   for (const c of doc.cells) if (canRun(c)) { delete c.outputs; delete c.saved; }
 }
 
@@ -100,8 +103,11 @@ function runDoc(onCell) {
   return inTurn(async () => {
     queued = false; applyMarks();
     const cells = [...doc.cells], v = version;
+    cells.filter(canRun).forEach((c) => { c.running = true; showState(c); });
+    const code = cells.map((c) => c.source);
     const byId = (byCell) => new Map([...byCell].map(([i, els]) => [cells[i].id, els]));
-    last = byId(await kernel.runAll(cells, (i, byCell) => onCell?.(byId(byCell))));
+    const done = (i) => { cells[i].running = false; if (cells[i].source === code[i]) cells[i].stale = false; showState(cells[i]); };
+    last = byId(await kernel.runAll(cells, (i, byCell) => { done(i); onCell?.(byId(byCell)); }));
     cleanVersion = v;
   });
 }
@@ -121,12 +127,21 @@ async function runAll() {
   ran = true;
   const e = q('#dev-time'); if (e) e.textContent = `${Math.round(performance.now() - t0)} ms`;
   status('ran'); render();
+  await catchUp();
+}
+// The app always shows a run of the code as it is.
+async function catchUp() {
+  if (editing || !ran || catchingUp || cleanVersion === version || !doc.cells.some(canRun)) return;
+  catchingUp = true; render();
+  try { while (!editing && cleanVersion !== version) await runDoc(); }
+  finally { catchingUp = false; render(); }
 }
 async function loadText(text) { source = text; doc = parseNbMd(text); last = new Map(); version++; await syncEditors(); await runAll(); }
 function render() {
   (editing && editorMode === 'notebook') ? renderCellsOutputs() : renderApp();
   const pill = q('#pill'), waiting = !ran && hasSaved();
-  pill.hidden = !waiting; pill.classList.toggle('failed', !!failed);
+  pill.hidden = !waiting && !catchingUp; pill.classList.toggle('failed', !!failed);
+  if (catchingUp) q('#pill-text').textContent = 'Running the changed code…';
   if (waiting) q('#pill-text').textContent = failed ? 'Saved results. Python did not start: reload to try again.' : 'Saved results. Python is starting…';
 }
 
@@ -138,16 +153,15 @@ function outputs(cell) {
 function renderApp() {
   const elements = [];
   if (doc.cells.some((c) => isCode(c) && c.lang === 'matlab')) elements.push({ type: 'text', html: mdToHtml(`> This notebook is written in MATLAB. numerical.run now runs Python; the MATLAB version is kept on [its own branch](${MATLAB_BRANCH}).`) });
-  const withCode = reader && showCode;
   let waiting = !ran && !hasSaved() && doc.cells.some(canRun);
   for (const cell of doc.cells) {
     if (!isCode(cell)) { elements.push({ type: 'text', html: mdToHtml(cell.source) }); continue; }
-    if (withCode || !canRun(cell)) elements.push({ type: 'code', text: cell.source, lang: cell.lang });
+    if (!canRun(cell)) elements.push({ type: 'code', text: cell.source, lang: cell.lang });
     if (waiting && canRun(cell) && !last.has(cell.id)) {
       elements.push(failed ? { type: 'error', text: `Python did not start: ${failed}\nCheck the connection, then reload the page.` } : { type: 'loading', text: q('#status2').textContent || 'loading Python…' });
       waiting = false;
     }
-    elements.push(...(withCode ? outputs(cell).filter((e) => e.type !== 'region') : outputs(cell)));
+    elements.push(...outputs(cell));
   }
   try { renderElements(q('#pv-app'), elements, appSetState); }
   catch (err) {                                    // saved results this version cannot draw: do without them
@@ -165,12 +179,31 @@ async function setWidget(label, value, opts, run) {
 function appSetState(label, value, opts = {}) {
   setWidget(label, value, opts, async () => { if (queued) return; queued = true; await runDoc(); render(); });
 }
-function runCell(cell) {
-  return inTurn(async () => { applyMarks(); version++; last.set(cell.id, await kernel.runCell(cell)); updateCellOut(cell); });
+// In Code, a run starts at the cell that changed and goes on to the end, in the same
+// session: what is above keeps its values, and every result below follows.
+const from = new Set(); let fromQueued = false;
+function runFrom(cell) {
+  from.add(cell.id);
+  const wait = doc.cells.slice(doc.cells.indexOf(cell)).filter(canRun);
+  wait.forEach((c) => { c.running = true; showState(c); });
+  if (fromQueued) return busy;
+  fromQueued = true;
+  return inTurn(async () => {
+    fromQueued = false; applyMarks(); version++;
+    const at = doc.cells.findIndex((c) => from.has(c.id)); from.clear();
+    if (at < 0) return;
+    for (const c of doc.cells.slice(at).filter(canRun)) {
+      c.running = true; showState(c);
+      const code = c.source;
+      last.set(c.id, await kernel.runCell(c));
+      c.running = fromQueued; if (c.source === code) c.stale = false;
+      updateCellOut(c); showState(c);
+    }
+  });
 }
-function cellSetState(cell) { return (label, value, opts = {}) => setWidget(label, value, opts, () => runCell(cell)); }
+function cellSetState(cell) { return (label, value, opts = {}) => setWidget(label, value, opts, () => runFrom(cell)); }
 
-// ---------------------------------------------------------------- Monaco
+// ---------------------------------------------------------------- Monaco (?editor=classic)
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.appendChild(s); }); }
 async function ensureMonaco() {
   if (monacoReady) return;
@@ -182,13 +215,6 @@ async function ensureMonaco() {
   monacoReady = true;
 }
 const theme = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'vs-dark' : 'vs');
-const CELL_OPTS = (cell) => ({
-  language: isCode(cell) ? cell.lang : 'markdown', theme: theme(), fontSize: 13, lineHeight: 19, minimap: { enabled: false },
-  lineNumbers: 'off', wordWrap: 'on', folding: false, tabSize: 4, automaticLayout: true, scrollBeyondLastLine: false,
-  overviewRulerLanes: 0, hideCursorInOverviewRuler: true, renderLineHighlight: 'none', contextmenu: false,
-  scrollbar: { vertical: 'hidden', horizontal: 'hidden', handleMouseWheel: false, verticalScrollbarSize: 0, horizontalScrollbarSize: 0 },
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-});
 
 // ---------------------------------------------------------------- classic (Monaco blob)
 async function ensureBlob() {
@@ -204,9 +230,7 @@ async function ensureBlob() {
   requestAnimationFrame(() => blobEditor.layout());
 }
 
-// ---------------------------------------------------------------- notebook (cells)
-function autoHeight(ed, el) { el.style.height = (ed.getContentHeight() + 2) + 'px'; ed.layout(); }
-
+// ---------------------------------------------------------------- Code (cells)
 // Insert a cell at any position. Empty code/text cells open focused; a prefilled
 // (widget) cell does not steal focus.
 function insertAt(index, kind, src = '') {
@@ -253,59 +277,78 @@ function widgetMenu(index) {
   return m;
 }
 function renderCells() {
-  rendering = true;
   const root = q('#cells'), top = root.scrollTop;
-  cellEditors.forEach((ed) => { try { ed.dispose(); } catch {} });
   cellEditors.clear(); root.innerHTML = '';
+  if (original !== null) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Select any code or text to change it.'; root.appendChild(p); }
   root.appendChild(insertControl(0));
   doc.cells.forEach((cell, i) => { root.appendChild(cellNode(cell)); root.appendChild(insertControl(i + 1)); });
-  rendering = false;
-  const focus = cellEditors.get(pendingFocus); pendingFocus = null;
-  requestAnimationFrame(() => { root.scrollTop = top; focus?.focus(); });   // after the editors got their height: stay in place
+  root.scrollTop = top;                    // stay in place
+  cellEditors.get(pendingFocus)?.focus(); pendingFocus = null;
 }
+const button = (label, title, fn) => { const b = document.createElement('button'); b.className = 'nbc-btn'; b.textContent = label; b.title = title; b.onclick = fn; return b; };
 function cellNode(cell) {
-  const box = document.createElement('div'); box.className = `nbc ${cell.kind}`;
-  const head = document.createElement('div'); head.className = 'nbc-head';
-  const badge = document.createElement('span'); badge.className = 'nbc-badge'; badge.textContent = cell.kind === 'code' ? 'code' : 'md';
-  const sp = document.createElement('span'); sp.style.flex = '1';
-  const del = document.createElement('button'); del.className = 'nbc-btn'; del.textContent = '✕'; del.title = 'delete'; del.onclick = () => { edited(); doc.cells = doc.cells.filter((c) => c !== cell); renderCells(); };
-  if (canRun(cell)) { const r = document.createElement('button'); r.className = 'nbc-btn'; r.textContent = '▸ Run'; r.onclick = () => runCellById(cell); head.append(r); }
-  head.append(badge, sp, del); box.appendChild(head);
+  const box = document.createElement('div'); box.className = `nbc ${cell.kind}`; box.dataset.cell = cell.id;
+  const bar = document.createElement('div'); bar.className = 'nbc-bar';
+  const note = document.createElement('span'); note.className = 'nbc-note'; note.setAttribute('role', 'status');
+  const del = button('✕', 'Delete this cell', () => { edited(); doc.cells = doc.cells.filter((c) => c !== cell); renderCells(); });
+  del.setAttribute('aria-label', 'Delete this cell');
+  bar.append(note, del);
 
-  if (cell.kind === 'code') {
-    const edEl = document.createElement('div'); edEl.className = 'cell-ed'; box.appendChild(edEl);
-    const ed = monaco.editor.create(edEl, { value: cell.source, ...CELL_OPTS(cell) });
+  if (isCode(cell)) {
+    const ed = codeEditor({
+      value: cell.source, label: 'Code', color: canRun(cell) ? highlight : plain,
+      onInput: (src) => { cell.source = src; cell.stale = true; edited(); showState(cell); },
+      onRun: () => runCellById(cell),
+    });
     cellEditors.set(cell.id, ed);
-    ed.onDidChangeModelContent(() => { cell.source = ed.getValue(); edited(); });
-    ed.onDidContentSizeChange(() => autoHeight(ed, edEl));
-    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCellById(cell));
-    requestAnimationFrame(() => autoHeight(ed, edEl));
-    const out = document.createElement('div'); out.className = 'cell-out'; out.dataset.cellOut = cell.id; box.appendChild(out);
+    if (canRun(cell)) bar.append(button('▸ Run', 'Run this cell and the ones below it (Ctrl/⌘+Enter)', () => runCellById(cell)));
+    const out = document.createElement('div'); out.className = 'cell-out'; out.dataset.cellOut = cell.id;
+    box.append(ed, bar, out);
     const els = cellElements(cell); if (els.length) renderElements(out, els, cellSetState(cell));
+    showState(cell, box);
   } else if (mdEditing.has(cell.id)) {
-    // text cell open in an editor (freshly inserted, or after tapping ✎ Edit)
-    const doneBtn = document.createElement('button'); doneBtn.className = 'nbc-btn'; doneBtn.textContent = '✓ Done';
-    doneBtn.onclick = () => { mdEditing.delete(cell.id); renderCells(); };
-    head.insertBefore(doneBtn, head.firstChild);
-    const edEl = document.createElement('div'); edEl.className = 'cell-ed'; box.appendChild(edEl);
-    const ed = monaco.editor.create(edEl, { value: cell.source, ...CELL_OPTS(cell) });
-    cellEditors.set(cell.id, ed);
-    requestAnimationFrame(() => { autoHeight(ed, edEl); ed.focus(); });
-    ed.onDidChangeModelContent(() => { cell.source = ed.getValue(); });
-    ed.onDidContentSizeChange(() => autoHeight(ed, edEl));
-    ed.onDidBlurEditorWidget(() => { if (rendering) return; if (mdEditing.has(cell.id)) { mdEditing.delete(cell.id); renderCells(); } });
+    const close = () => { if (!mdEditing.delete(cell.id) || !box.isConnected) return; box.replaceWith(cellNode(cell)); };
+    const ed = codeEditor({ value: cell.source, label: 'Text, in Markdown', color: plain, onInput: (src) => { cell.source = src; touch(); }, onRun: close });
+    ed.addEventListener('focusout', () => setTimeout(() => { if (!box.contains(document.activeElement)) close(); }, 150));   // a click elsewhere lands first
+    box.append(ed, bar);
+    requestAnimationFrame(() => ed.focus());
   } else {
-    const view = document.createElement('div'); view.className = 'md-view';
-    view.innerHTML = mdToHtml(cell.source) || '<span class="nbc-badge">empty text cell — tap ✎ Edit</span>';
-    const enterEdit = () => { mdEditing.add(cell.id); renderCells(); };
-    view.addEventListener('dblclick', enterEdit);
-    const editBtn = document.createElement('button'); editBtn.className = 'nbc-btn'; editBtn.textContent = '✎ Edit'; editBtn.onclick = enterEdit;
-    head.insertBefore(editBtn, head.firstChild);
-    box.appendChild(view);
+    const view = document.createElement('div'); view.className = 'md-view'; view.tabIndex = 0;
+    view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Text. Press Enter to change it');
+    view.innerHTML = mdToHtml(cell.source) || '<span class="tag">Empty text</span>';
+    const open = () => { mdEditing.add(cell.id); box.replaceWith(cellNode(cell)); };
+    view.addEventListener('click', (e) => { if (!e.target.closest('a') && getSelection().isCollapsed) open(); });
+    view.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === view) { e.preventDefault(); open(); } });
+    box.append(view);
   }
   return box;
 }
-async function runCellById(cell) { if (!canRun(cell)) return; try { await startKernel(); } catch { return; } status('running cell…'); await runCell(cell); status('ran cell'); }
+// Next to the code: is its result from before the change, or on its way?
+function showState(cell, box = document.querySelector(`[data-cell="${cell.id}"]`)) {
+  if (!box) return;
+  box.classList.toggle('stale', !!cell.stale); box.classList.toggle('running', !!cell.running);
+  box.querySelector('.nbc-note').textContent = cell.running ? (kernel ? 'Running…' : 'Python is starting…') : cell.stale ? 'Changed: run it to update the result' : '';
+}
+// Under the header: whose document this is, once it was changed.
+function showCopy() {
+  q('#copy').hidden = original === null || editorMode === 'classic' || !(touched || aside !== null);
+  q('#copy-text').innerHTML = touched ? '<b>Your copy.</b> The original is unchanged.' : 'This is the original again.';
+  q('#copy-undo').textContent = touched ? 'Undo' : 'Bring back my changes';
+  document.body.classList.toggle('touched', touched);
+}
+async function undo() {
+  const next = touched ? original : aside;
+  aside = touched ? serializeNbMd(doc) : null; touched = !touched;
+  marks = []; mdEditing.clear(); ran = false;
+  await inTurn(async () => kernel?.state.clear());
+  showCopy(); await loadText(next);
+}
+async function runCellById(cell) {
+  if (!canRun(cell)) return;
+  cell.running = true; showState(cell);
+  try { await startKernel(); } catch { cell.running = false; showState(cell); return; }
+  status('running…'); await runFrom(cell); status('ran');
+}
 // Per-cell output renders INLINE: drop nr.sidebar/nr.main region routing, which
 // only makes sense for the whole-app view (a full-height sticky sidebar inside a
 // single cell's output looks broken).
@@ -317,46 +360,39 @@ function renderCellsOutputs() { doc.cells.forEach((cell) => { if (cell.kind === 
 function setStage() {
   const stage = q('#stage');
   stage.className = !editing ? 'view' : editorMode;      // 'view' | 'classic' | 'notebook'
-  document.body.classList.toggle('is-edit', editing);
-  // App | Code for a reader, App | Notebook for the author; the gradient marks the current one
-  const onApp = reader ? !showCode : !editing;
-  q('#nav-edit').textContent = reader ? 'Code' : editorMode === 'classic' ? 'Editor' : 'Notebook';
-  q('#nav-edit').classList.toggle('on', !onApp);
-  q('#nav-app').classList.toggle('on', onApp);
-  q('#edit-btn').hidden = !reader || isGallery;
+  q('#nav-seg').hidden = isGallery && !editing;
+  q('#nav-edit').textContent = editorMode === 'classic' ? 'Editor' : 'Code';
+  for (const [id, on] of [['#nav-edit', editing], ['#nav-app', !editing]]) { q(id).classList.toggle('on', on); q(id).setAttribute('aria-pressed', on); }
   q('#open-btn').hidden = !isGallery;
+  showCopy();
   // header Run only makes sense in the classic editor; notebook cells each have ▸ Run
   q('#run-btn').hidden = !(editing && editorMode === 'classic');
 }
 async function syncEditors() {
   if (editing && editorMode === 'classic') await ensureBlob();
-  if (editing && editorMode === 'notebook') { await ensureMonaco(); renderCells(); }
+  if (editing && editorMode === 'notebook') renderCells();
 }
 function updateURL() {
   const p = new URLSearchParams(location.search);
-  if (editing) p.set('edit', '1'); else p.delete('edit');
-  if (reader && showCode) p.set('view', 'code'); else p.delete('view');
+  p.delete('edit'); if (editing) p.set('view', 'code'); else p.delete('view');
   if (editorMode === 'classic') p.set('editor', 'classic'); else p.delete('editor');
   const qs = p.toString();
   history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
 }
 async function setEditing(on) {
   if (!on && editing) source = currentSource();     // keep edits when leaving
-  editing = on; if (on) reader = false;
+  editing = on;
   setStage(); updateURL();
   await syncEditors();
-  render();
+  render(); await catchUp();
 }
 
-function setView(name) {                  // the two buttons of the header
-  if (!reader) return setEditing(name !== 'app');
-  showCode = name !== 'app'; setStage(); updateURL(); render();
-}
 // A file from this device, opened as a reader would see it.
 async function openFile(file) {
   const text = toNbMd(await file.text(), file.name);
   history.replaceState(null, '', location.pathname);
-  reader = true; showCode = editing = isGallery = ran = false; marks = []; kernel?.state.clear();
+  original = text; aside = null;
+  editing = isGallery = ran = touched = false; marks = []; kernel?.state.clear();
   setStage(); await loadText(text);
 }
 
@@ -473,9 +509,9 @@ async function fetchDoc(url) { const r = await fetch(url); if (!r.ok) throw new 
 
 function wire() {
   q('#run-btn').addEventListener('click', () => loadText(currentSource()));
-  q('#nav-edit').addEventListener('click', () => setView('code'));
-  q('#nav-app').addEventListener('click', () => setView('app'));
-  q('#edit-btn').addEventListener('click', () => setEditing(true));
+  q('#nav-edit').addEventListener('click', () => setEditing(true));
+  q('#nav-app').addEventListener('click', () => setEditing(false));
+  q('#copy-undo').addEventListener('click', undo);
   q('#open-btn').addEventListener('click', () => q('#open-file').click());
   q('#open-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f).catch((err) => alert(`Could not open ${f.name}: ${err.message}`)); });
   q('#share-btn').addEventListener('click', openShare);
@@ -497,7 +533,7 @@ async function boot() {
   const hash = new URLSearchParams(location.hash.slice(1));
   const params = new URLSearchParams(location.search);
   editorMode = (hash.get('editor') || params.get('editor')) === 'classic' ? 'classic' : 'notebook';
-  const wantEdit = hash.has('edit') || params.has('edit');
+  const wantEdit = hash.has('edit') || params.has('edit') || params.get('view') === 'code';
   const packed = hash.get('z');
   const code = hash.get('code') || params.get('code');
   const gist = hash.get('gist') || params.get('gist');
@@ -515,9 +551,9 @@ async function boot() {
   }
 
   doc = parseNbMd(source);
-  // A shared document and the gallery open read-only; a blank notebook opens to write.
+  original = blank ? null : source;
+  // A document opens on its app; a blank notebook opens on its code.
   editing = wantEdit || blank;
-  reader = !editing; showCode = params.get('view') === 'code';
   setStage(); updateURL();
   if (doc.cells.some(canRun)) startKernel().catch(() => {});   // runAll shows the error
   if (!editing) render();

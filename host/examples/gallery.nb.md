@@ -1,7 +1,7 @@
 # numerical.run
 
 Python notebooks that are also apps. They run in your browser: nothing to install, no
-server. Open one, move a slider, then switch to **Notebook** to change the code. Or
+server. Open one, move a slider, then switch to **Code** to change the code. Or
 **[start a blank notebook →](?new)**.
 
 +++

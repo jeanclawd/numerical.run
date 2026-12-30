@@ -49,7 +49,8 @@ drawn as images, only known elements are drawn, and saved HTML is kept but not s
 
 Pyodide in a Web Worker, so the page stays responsive. Two ways to run:
 
-- `runCell(cell)`: in the current session, for the notebook;
+- `runCell(cell)`: in the current session. In Code, a run starts at the cell that changed
+  and goes on to the last one, so every result below follows;
 - `runAll(cells)`: in a fresh session, for the app. Imported modules stay loaded, so a
   rerun costs only the cells' own work.
 
