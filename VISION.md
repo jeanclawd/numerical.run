@@ -36,18 +36,21 @@ A Markdown Jupyter notebook, as proposed in
 fences tagged `{jupyter.code-cell}`. It reads well on GitHub and changes one block at a
 time in git.
 
-What this app does not use, it carries through: cell ids, metadata and saved outputs.
-Saved text and images show at once, while Python starts; editing the code removes them,
-since they no longer match. Saved HTML is kept in the file but not shown, because it comes
-from whoever wrote the file.
+Results are saved as Jupyter outputs after each cell: printed text as a stream, a figure as
+an SVG image, and widgets, metrics and tables as the list of elements described below, with
+plain text for other readers. They show at once, while Python starts. Editing the code
+removes them, since they no longer match, and sharing makes new ones from a clean run.
 
-numerical.run does not write outputs into the file yet.
+What this app does not use, it carries through: cell ids, metadata and other outputs. A file
+comes from whoever wrote it, so nothing saved in it becomes HTML in the page: figures are
+drawn as images, only known elements are drawn, and saved HTML is kept but not shown.
 
 ### The kernel
 
 Pyodide in a Web Worker, so the page stays responsive. Two ways to run:
 
-- `runCell(cell)`: in the current session, for the notebook;
+- `runCell(cell)`: in the current session. In Code, a run starts at the cell that changed
+  and goes on to the last one, so every result below follows;
 - `runAll(cells)`: in a fresh session, for the app. Imported modules stay loaded, so a
   rerun costs only the cells' own work.
 
@@ -72,6 +75,8 @@ or a dark page.
   [`docs/cold-start.md`](docs/cold-start.md).
 - **No stop button.** A cell that never ends needs a page reload.
 - **The browser's limits.** No PyTorch, no GPU, no threads, about 2 to 4 GB of memory.
+- **Links hold the document.** There is no store: a link with several figures is long, and
+  it cannot be taken back. Saved results can contain rows of the data.
 - **Links run code.** A shared document runs its author's Python in your browser. It can
   reach the network and this page, so do not put secrets here.
 

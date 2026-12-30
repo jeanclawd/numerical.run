@@ -110,8 +110,50 @@ export function serializeNbMd({ frontmatter = null, cells = [] }) {
   return out.join('\n\n') + '\n';
 }
 
-// Saved outputs → page elements, shown until Python has run. Text and images
-// only: saved HTML comes from the file's author and is not put in the page.
+// ---------------------------------------------------------------- saved results
+// What a cell showed, as Jupyter outputs in the file:
+//   printed text       a stream
+//   an error           an error
+//   a figure           display_data, image/svg+xml
+//   everything else    display_data: widgets, metrics and tables as the list of
+//                      elements render.js draws, plus plain text for other readers
+const ELEMENTS = 'application/vnd.numerical-run.elements+json';
+
+export function outputBlock(type, header, body) {
+  const text = `${header ? `---\n${header}\n---\n` : ''}${body}`;
+  const longest = Math.max(2, ...(text.match(/^`{3,}/gm) || []).map((t) => t.length));
+  const ticks = '`'.repeat(longest + 1);
+  return `${ticks}{jupyter.output output_type=${type}}\n${text}\n${ticks}`;
+}
+export const mimeBlock = (type, data) =>
+  outputBlock(type, '', Object.entries(data).map(([k, v]) => JSON.stringify({ [k]: v })).join('\n'));
+
+const plain = (e) => ({ metric: () => `${e.label}: ${e.value}`, dataframe: () => `[table, ${e.data?.length ?? 0} rows]` }[e.type]?.()
+  ?? (e.text !== undefined ? String(e.text) : 'value' in e ? `${e.label}: ${e.value}` : ''));
+
+export function toOutputs(elements = []) {
+  const out = [];
+  let group = [];
+  const flush = () => {
+    if (group.length) out.push(mimeBlock('display_data', { [ELEMENTS]: group, 'text/plain': group.map(plain).filter(Boolean).join('\n') }));
+    group = [];
+  };
+  for (const e of elements) {
+    if (e.type === 'raw') { flush(); out.push(outputBlock('stream', 'name: stdout', e.text)); }
+    else if (e.type === 'error') { flush(); out.push(outputBlock('error', 'ename: Error', e.text)); }
+    else if (e.type === 'figure') { flush(); out.push(mimeBlock('display_data', { 'image/svg+xml': e.svg })); }
+    else if (KNOWN.has(e.type)) group.push(e);
+  }
+  flush();
+  return out;
+}
+
+// Saved outputs → page elements, shown until Python has run. A file comes from
+// whoever wrote it, so nothing in it becomes HTML in the page: an SVG is drawn as
+// an image, an element is one of the known types, and saved HTML is ignored.
+export const WIDGETS = new Set(['slider', 'number_input', 'checkbox', 'selectbox', 'radio', 'multiselect', 'text_input', 'button']);
+const KNOWN = new Set([...WIDGETS, 'region', 'columns', 'nextcol', 'endcols', 'title', 'header', 'text', 'caption', 'divider', 'code', 'metric', 'dataframe']);
+
 export function savedElements(cell) {
   const els = [];
   for (const raw of cell.outputs || []) {
@@ -126,8 +168,13 @@ export function savedElements(cell) {
     const data = {};
     for (const l of body) { try { Object.assign(data, JSON.parse(l)); } catch { /* not a MIME line */ } }
     const str = (v) => (Array.isArray(v) ? v.join('') : String(v));
-    const img = ['image/svg+xml', 'image/png', 'image/jpeg'].find((t) => data[t]);
-    if (img) els.push({ type: 'image', src: `data:${img}${img.endsWith('xml') ? `,${encodeURIComponent(str(data[img]))}` : `;base64,${str(data[img]).replace(/\s/g, '')}`}` });
+    if (Array.isArray(data[ELEMENTS])) {
+      for (const e of data[ELEMENTS]) if (KNOWN.has(e?.type)) { const { html, svg, ...rest } = e; els.push(rest); }
+      continue;
+    }
+    const img = ['image/png', 'image/jpeg'].find((t) => data[t]);
+    if (data['image/svg+xml']) els.push({ type: 'image', svg: str(data['image/svg+xml']) });
+    else if (img) els.push({ type: 'image', src: `data:${img};base64,${str(data[img]).replace(/\s/g, '')}` });
     else if (data['text/plain']) els.push({ type: 'raw', text: str(data['text/plain']) });
   }
   return els;

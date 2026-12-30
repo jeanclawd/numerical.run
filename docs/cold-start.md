@@ -16,10 +16,15 @@ server with headless Chrome, one run each, so read them as orders of magnitude.
 was measured. After the start, moving the threshold in "Which model" takes about 1 s on
 desktop.
 
+These are times without saved results. With them, "Which model" shows its numbers, table and
+figure after about 2 s, on desktop and on the emulated phone, while Python starts behind
+(one run each, same day). The example files now carry their results. To renew them after a
+change: open the example, **share**, *Save the file*.
+
 ## What already helps
 
 - **The text comes first**, then each cell as it finishes.
-- **Saved outputs show at once**, if the file has them.
+- **Saved results show at once**, if the file has them. **share** writes them.
 - **Packages download while Python starts.** The worker reads the document's imports and
   asks for them early.
 - **Packages are precompiled.** Pyodide ships Python packages and the standard library as
@@ -38,6 +43,5 @@ missing or was built for another Pyodide.
 Most of the remaining time goes to unpacking packages and starting their WebAssembly
 parts, which browsers do not cache. So the next step is to need less:
 
-1. Write outputs into the shared file, so a reader sees results before Python starts.
-2. Import pandas and scikit-learn only in the cells that need them.
-3. Keep the packages offline with a service worker.
+1. Import pandas and scikit-learn only in the cells that need them.
+2. Keep the packages offline with a service worker.
