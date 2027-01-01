@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tabular view mocks</title>
+<meta name="claude:search" content="Four clickable design mocks of a spreadsheet-like table view for numerical.run, a Python notebook in the browser. Edit cells, type formulas, replay corrections on a new file and compare the layouts. Prototype, wireframe, UX concepts.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1116);--panel:light-dark(#f6f7f9,#171a21);--edge:light-dark(#dfe3e8,#2f3541);--ink:light-dark(#1a1d23,#e6e9ef);--muted:light-dark(#5d6573,#a2aaba);--accent:light-dark(#5a48e0,#a397ff);--sel:light-dark(#eeebff,#28244a);--fix:light-dark(#d9f2ec,#123f38);--fixink:light-dark(#0b6155,#7fe0cc);--conf:light-dark(#ffe3d3,#54301d);--confink:light-dark(#97380b,#ffb48d);--rule:light-dark(#e4eefd,#1b3050);--grad:linear-gradient(90deg,#3b82f6,#6366f1,#8b5cf6,#a855f7)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--edge);border-radius:7px;padding:.35rem .75rem;cursor:pointer;font-size:14px;min-height:36px}
+button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wrap{max-width:1240px;margin:auto;padding:0 16px}
+.top{padding-top:22px}h1{font-size:clamp(25px,4vw,34px);line-height:1.1;margin:0 0 .5rem}
+.top p{margin:0 0 .9rem;max-width:70ch;color:var(--muted)}
+.picks{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px}
+.picks button{flex:none;min-height:44px}.picks .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.why{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px 28px;margin:2px 0 16px;font-size:15px}
+.why b{display:block;font-size:14px}.why h2{font-size:19px;margin:0;line-height:1.25}.why p{margin:.2rem 0}
+.app{border:1px solid var(--edge);border-radius:12px;overflow:hidden;background:var(--bg);box-shadow:0 12px 40px #0002}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:9px 14px;background:var(--panel);border-bottom:2px solid #7c5cf6}
+.bar .doc{color:var(--muted);font-size:14px}.sp{flex:1}
+.wm{font-weight:600}.wm b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:8px;overflow:hidden}
+.seg span,.seg button{border:0;border-radius:0;padding:.35rem .75rem;font-size:14px;background:var(--bg);color:var(--muted)}
+.seg .on{background:#6455e6;color:#fff;font-weight:600}
+.pri{background:#6455e6;color:#fff;border-color:#6455e6;font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--edge)}
+.tools select{border:1px solid var(--edge);border-radius:7px;background:var(--bg);min-height:36px;padding:0 8px;font-size:14px}
+.fx{display:flex;gap:8px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--edge);background:var(--panel)}
+.fx label{font-size:14px;white-space:nowrap}.fx input{flex:1;border:1px solid var(--edge);border-radius:6px;background:var(--bg);font:16px ui-monospace,Menlo,monospace;padding:5px 9px;min-height:38px}
+.fx .nm{flex:0 1 9rem}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.g th,.g td{border:1px solid var(--edge);padding:5px 10px;text-align:left;white-space:nowrap}
+.g th{background:var(--panel);font-weight:600;cursor:pointer}.g th i{font-style:normal;font-weight:400;color:var(--muted);margin-right:6px}
+.g td{height:34px;cursor:cell}.g .n{text-align:right}.g .ix{color:var(--muted);background:var(--panel);text-align:center;width:38px;cursor:default}
+.g .fix{background:var(--fix);color:var(--fixink);font-weight:600}.g .rule{background:var(--rule)}.g .conf{background:var(--conf);color:var(--confink);font-weight:600}
+.g .der{background:var(--sel)}.g .sel{outline:2px solid var(--accent);outline-offset:-2px}.g td input{width:7.5rem;font:16px inherit;padding:2px 5px;background:var(--bg);border:1px solid var(--accent)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);padding:8px 12px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--edge)}
+.code{font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 0;overflow-x:auto}
+.ln{display:flex;gap:10px;align-items:flex-start;padding:1px 12px;white-space:pre;width:max-content;min-width:100%}.ln.hi{background:var(--sel)}
+.ln button{margin-left:auto;min-height:24px;padding:0 7px;font-size:13px;color:var(--muted);position:sticky;right:8px}
+.msg{padding:8px 14px;font-size:14px;background:var(--panel);border-top:1px solid var(--edge);display:flex;gap:4px 18px;flex-wrap:wrap}.msg .agg{margin-left:auto;color:var(--muted)}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.split>*+*{border-left:1px solid var(--edge)}
+h3{font-size:15px;margin:0;padding:10px 14px 4px}
+.nb{max-width:960px;margin:auto;padding:16px}.cell{border:1px solid var(--edge);border-radius:10px;overflow:hidden;margin:0 0 14px}
+.ch{display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--edge);font-size:14px}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:var(--panel);border-top:1px solid var(--edge);padding:0 10px 6px}.tabs button{flex:none;border-radius:0 0 8px 8px;border-top:0}.tabs .on{background:var(--bg);font-weight:600;color:var(--accent)}
+.bars{padding:12px 14px;display:grid;gap:9px}.bars div{display:grid;grid-template-columns:5.5rem 1fr 4.5rem;gap:10px;align-items:center;font-size:14px}.bars s{display:block;height:22px;background:#6455e6;border-radius:3px}.bars b{text-align:right}
+.list{list-style:none;margin:0;padding:4px 14px 14px;font-size:14px}.list li{padding:10px 0;border-bottom:1px solid var(--edge)}.list code{font-size:13px}.list .st{display:block;font-weight:600}.st.ok{color:var(--fixink)}.st.cf{color:var(--confink)}.st.no{color:var(--muted)}.list .do{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.files{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--edge)}
+.send{padding:12px 14px;border-top:1px solid var(--edge);font-size:14px}.send p{margin:.3rem 0}
+.foot{font-size:14px;color:var(--muted);padding:16px 16px 40px}
+@media(max-width:760px){.why,.split{grid-template-columns:minmax(0,1fr)}.split>*+*{border-left:0;border-top:1px solid var(--edge)}.g th,.g td{padding:5px 7px}.g{font-size:13px}.fx{flex-wrap:wrap}.nb{padding:10px}.bar .doc{display:none}.bar{padding:8px 10px}.wm{font-size:14px}.seg span{padding:.35rem .5rem;font-size:13px}}
+</style></head><body>
+<div class="wrap top"><h1>Four ways to put a table in numerical.run</h1>
+<p>One task in all four: a partner sends a messy order file, you fix it, then version 2 arrives. Your edits carry over from one mock to the next.</p>
+<nav class="picks" id="picks" aria-label="Mocks"></nav><section class="why" id="why"></section></div>
+<div class="wrap"><div class="app" id="app"></div></div>
+<p class="wrap foot">Invented sample data. The page calculates the results itself: Python is not running, the code shows what the app would write. <code>nr.fixes</code> does not exist yet.</p>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const BASE=['order_id','partner','region','units','price'],NUM=['units','price'];
+const P=s=>s.trim().split('\n').map(l=>{const[a,b,c,d,e]=l.split(',');return{order_id:a,partner:b,region:c,units:d===''?null:+d,price:e===''?null:+e}});
+const V1=P(`A-101,Halden,North,40,12.5
+A-102,Halden,north,25,12.5
+A-103,Brisa,South,60,9
+A-104,Brisa,South,1200,9
+A-105,Corvo,West,18,21
+A-106,Halden,N.,32,12.5
+A-107,Corvo,West,22,21
+A-108,Brisa,south,75,9
+A-109,Corvo,West,30,
+A-110,Halden,North,44,12.5
+A-111,Brisa,,50,9
+A-112,Corvo,west,15,21`);
+const V2=V1.map(r=>({...r}));V2[3].units=120;V2[8].price=22;V2.push(...P(`A-113,Halden,north,38,12.5
+A-114,Brisa,South,66,9`));
+const DATA={v1:V1,v2:V2},RULE={north:'North','N.':'North',south:'South',west:'West'};
+let S={ver:'v1',rule:true,by:'region',der:[{name:'total',expr:'units * price'}],dec:{},
+ fix:[{id:'A-104',col:'units',old:1200,val:120},{id:'A-109',col:'price',old:null,val:21},{id:'A-111',col:'region',old:'',val:'South'}]};
+let hist=[],sel={id:'A-104',col:'units'},view='sheet',tab='orders',adding=false,showCode=false,msg='Select a cell to see the code behind it. Tap it again or press Enter to edit.';
+const cols=()=>[...BASE,...S.der.map(d=>d.name)],L=i=>String.fromCharCode(65+i);
+const change=(m,f)=>{hist.push(JSON.stringify(S));f();msg=m;draw()};
+/* arithmetic on whole columns */
+function parse(src){const t=src.match(/[A-Za-z_]\w*|\d+\.?\d*|[-+*/()]|\S/g)||[];let i=0;
+ const ex=()=>{let a=te();while(t[i]==='+'||t[i]==='-'){const o=t[i++],l=a,r=te();a=v=>{const x=l(v),y=r(v);return x==null||y==null?null:o==='+'?x+y:x-y}}return a};
+ const te=()=>{let a=fa();while(t[i]==='*'||t[i]==='/'){const o=t[i++],l=a,r=fa();a=v=>{const x=l(v),y=r(v);return x==null||y==null||(o==='/'&&!y)?null:o==='*'?x*y:x/y}}return a};
+ const fa=()=>{const k=t[i++];if(k==='('){const a=ex();if(t[i++]!==')')throw'A closing bracket is missing.';return a}if(k==='-'){const a=fa();return v=>{const x=a(v);return x==null?null:-x}}
+  if(/^\d/.test(k))return()=>+k;if(NUM.includes(k)||S.der.some(d=>d.name===k))return v=>v[k];throw k?`"${k}" is not a number column. Try units or price.`:'The formula is not finished.'};
+ const f=ex();if(i<t.length)throw`"${t[i]}" was not expected here.`;return f}
+function toCols(s){s=s.trim().replace(/^=/,'');const rows=new Set;let a1=false;
+ s=s.replace(/\b([A-Za-z])(\d+)\b/g,(m,a,n)=>{const c=cols()[a.toUpperCase().charCodeAt(0)-65];if(!c)throw`${m} is outside the table.`;a1=true;rows.add(n);return c});
+ if(rows.size>1)throw'A column formula uses one row at a time, so it cannot mix two rows.';return{expr:s.replace(/\s*([*\/+-])\s*/g,' $1 ').trim(),a1}}
+function calc(ver=S.ver){const st={};const rows=DATA[ver].map(r=>{const v={...r},m={};
+ for(const f of S.fix.filter(f=>f.id===r.order_id)){const k=f.id+f.col,d=S.dec[ver+k],now=r[f.col];
+  if(d==='theirs'){st[k]=['no','You kept the value in the file'];continue}
+  if(d==='mine'||now===f.old){v[f.col]=f.val;m[f.col]='fix';st[k]=['ok',d?'You kept your value':'Applied']}
+  else if(now===f.val)st[k]=['no','Already corrected in the file'];
+  else{m[f.col]='conf';st[k]=['cf',`File changed: ${now??'empty'}`]}}
+ if(S.rule&&RULE[v.region]){v.region=RULE[v.region];m.region??='rule'}
+ for(const d of S.der){v[d.name]=parse(d.expr)(v);m[d.name]='der'}return{v,m}});return{rows,st}}
+const fmt=(c,x)=>x==null||x===''?'':typeof x==='number'&&!['units'].includes(c)?x.toFixed(2):x;
+const py=x=>x==null||x===''?'None':typeof x==='number'?x:`"${String(x).replace(/["\\]/g,'\\$&')}"`;
+function group(R){const g={};for(const{v}of R){const k=v[S.by]||'(empty)',o=g[k]??={k,n:0,units:0,total:0};o.n++;o.units+=v.units||0;o.total+=v.total||0}return Object.values(g).sort((a,b)=>b.total-a.total||b.units-a.units)}
+const hasT=()=>S.der.some(d=>d.name==='total');
+function lines(part){const o=[],c=sel.col,fixes=S.fix.filter(f=>S.dec[S.ver+f.id+f.col]!=='theirs');
+ if(part!=='pivot'){o.push(['','orders = pd.read_csv("partner_orders_'+S.ver+'.csv")']);
+ if(fixes.length){o.push(['','orders = nr.fixes(orders, key="order_id", changes=[']);o.push(['','    # row, column, was, now']);
+  for(const f of fixes){const old=S.dec[S.ver+f.id+f.col]==='mine'?DATA[S.ver].find(r=>r.order_id===f.id)[f.col]:f.old;o.push([f.id===sel.id&&f.col===c?'hi':'',`    ("${f.id}", "${f.col}", ${py(old)}, ${py(f.val)}),`,'fix:'+f.id+'|'+f.col])}o.push(['','])'])}
+ if(S.rule){const h=c==='region'&&!S.fix.some(f=>f.id===sel.id&&f.col===c)?'hi':'';o.push([h,'orders["region"] = orders["region"].replace({','rule']);o.push([h,'    "north": "North", "N.": "North",']);o.push([h,'    "south": "South", "west": "West",']);o.push([h,'})'])}
+ for(const d of S.der)o.push([c===d.name?'hi':'',`orders["${d.name}"] = `+d.expr.replace(/[A-Za-z_]\w*/g,m=>`orders["${m}"]`),'der:'+d.name])}
+ if(part!=='orders'){if(!part)o.push(['','']);o.push(['',`by_${S.by} = orders.groupby("${S.by}", as_index=False).agg(`]);o.push(['','    orders=("order_id", "count"),']);o.push(['','    units=("units", "sum"),']);if(hasT())o.push(['','    total=("total", "sum"),']);o.push(['',')'])}return o}
+const code=p=>`<div class="code" tabindex="0" aria-label="Python code">${lines(p).map(([h,t,k])=>`<div class="ln ${h}"><span>${esc(t)||' '}</span>${k?`<button data-del="${esc(k)}" aria-label="Remove this step">✕</button>`:''}</div>`).join('')}</div>`;
+function grid(R){const C=cols();return`<div class="scroll"><table class="g"><thead><tr><th class="ix"></th>${C.map((c,i)=>`<th data-col="${esc(c)}"><i>${L(i)}</i>${esc(c)}</th>`).join('')}</tr></thead><tbody>${R.map(({v,m},i)=>`<tr><td class="ix">${i+1}</td>${C.map(c=>`<td tabindex="${sel.id===v.order_id&&sel.col===c?0:-1}" data-id="${v.order_id}" data-c="${esc(c)}" class="${NUM.includes(c)||m[c]==='der'?'n ':''}${m[c]||''}${sel.id===v.order_id&&sel.col===c?' sel':''}">${esc(fmt(c,v[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+const key=()=>`<div class="key"><span><i style="background:var(--fix)"></i>Fixed by hand</span><span><i style="background:var(--rule)"></i>Changed by a rule</span><span><i style="background:var(--sel)"></i>Formula</span><span><i style="background:var(--conf)"></i>Needs your decision</span></div>`;
+const tools=()=>`<div class="tools"><button data-a="add">+ Column</button><button data-a="rule" ${S.rule?'disabled':''}>Merge region spellings</button><select id="by" aria-label="Summarise by"><option value="region" ${S.by==='region'?'selected':''}>Summarise by region</option><option value="partner" ${S.by==='partner'?'selected':''}>Summarise by partner</option></select><button data-a="undo" ${hist.length?'':'disabled'}>Undo</button></div>`;
+function fx(R){if(adding)return`<form class="fx" id="addf"><input class="nm" id="nm" aria-label="Column name" placeholder="name" value="with_vat"><label for="ex">=</label><input id="ex" aria-label="Formula" value="units * price * 1.2" autocomplete="off"><button class="pri">Add</button><button type="button" data-a="cancel">Cancel</button></form>`;
+ const d=S.der.find(d=>d.name===sel.col),r=R.find(r=>r.v.order_id===sel.id),i=R.indexOf(r);return`<form class="fx" id="fxf"><label for="fxi">${d?esc(d.name)+' (whole column)':L(cols().indexOf(sel.col))+(i+1)}</label><input id="fxi" autocomplete="off" value="${esc(d?'= '+d.expr:fmt('units',r?.v[sel.col]))}"><button>Apply</button></form>`}
+function foot(R){const c=sel.col,xs=R.map(r=>r.v[c]).filter(x=>typeof x==='number'),s=xs.reduce((a,b)=>a+b,0);return`<div class="msg"><span role="status">${esc(msg)}</span>${xs.length?`<span class="agg">${esc(c)}: sum ${s.toLocaleString('en',{maximumFractionDigits:2})}, average ${(s/xs.length).toFixed(2)}, ${xs.length} values</span>`:''}</div>`}
+const head=(seg)=>`<div class="bar"><span class="wm">numerical<b>.run</b></span><span class="doc">partner-orders.nb.md</span><span class="sp"></span><span class="seg">${seg.map(([t,o])=>`<span class="${o?'on':''}">${t}</span>`).join('')}</span></div>`;
+function pivot(R,t=true){const G=group(R),T=hasT(),mx=Math.max(...G.map(g=>T?g.total:g.units));return(t?`<div class="scroll"><table class="g"><thead><tr><th>${S.by}</th><th>orders</th><th>units</th>${T?'<th>total</th>':''}</tr></thead><tbody>${G.map(g=>`<tr><td>${esc(g.k)}</td><td class="n">${g.n}</td><td class="n">${g.units}</td>${T?`<td class="n">${g.total.toFixed(2)}</td>`:''}</tr>`).join('')}</tbody></table></div>`:'')+`<div class="bars" aria-label="${T?'Total':'Units'} by ${S.by}">${G.map(g=>{const x=T?g.total:g.units;return`<div><span>${esc(g.k)}</span><s style="width:${100*x/mx}%"></s><b>${Math.round(x).toLocaleString('en')}</b></div>`}).join('')}</div>`}
+const ver=()=>`<span class="seg" role="group" aria-label="File version">${['v1','v2'].map(v=>`<button data-ver="${v}" class="${S.ver===v?'on':''}" aria-pressed="${S.ver===v}">partner_orders_${v}.csv</button>`).join('')}</span>`;
+const M={
+sheet:{n:'1. Table view',h:'A third view of the same notebook',t:'Notebook, Table, App. Every table in the document is a sheet, and the formula bar holds Python columns.',g:'Closest to what Excel users know. Recommended direction.',b:'The biggest build. People may expect every Excel habit to work.',
+ d:R=>head([['Notebook'],['Table',1],['App']])+(tab==='orders'?tools()+fx(R)+grid(R)+key():pivot(R))+`<details ${showCode?'open':''} id="cd"><summary style="padding:10px 14px;cursor:pointer;font-size:14px">Code behind this sheet</summary>${code(tab)}</details><div class="tabs">${[['orders','orders'],['pivot','by_'+S.by]].map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}</div>`+foot(R)},
+cell:{n:'2. Table cell',h:'A table inside the notebook',t:'The page stays a notebook. A table cell opens as a grid, and flips to the code it wrote.',g:'The smallest change to today\'s app, and the reading order stays clear.',b:'Cramped for real cleaning work. Excel users still land in a notebook.',
+ d:R=>head([['Notebook',1],['App']])+`<div class="nb"><h2 style="margin:.2rem 0 .6rem">Partner orders</h2><div class="cell"><div class="ch"><b>orders</b><span class="sp"></span><span class="seg"><button data-a="grid" class="${showCode?'':'on'}">Table</button><button data-a="code" class="${showCode?'on':''}">Code</button></span></div>${showCode?code('orders'):tools()+fx(R)+grid(R)+key()}${foot(R)}</div><p>Orders by ${S.by}, after corrections.</p><div class="cell"><div class="ch"><b>by_${S.by}</b></div>${pivot(R)}</div></div>`},
+split:{n:'3. Side by side',h:'Grid on the left, code on the right',t:'Every action writes a line you can see at once. Click a cell and the line behind it lights up.',g:'The clearest proof that nothing is hidden. Good for learning pandas.',b:'Little room on a laptop and least natural on a phone. Code may scare Excel users away.',
+ d:R=>head([['Notebook'],['Side by side',1],['App']])+tools()+`<div class="split"><div>${fx(R)}${grid(R)}${key()}</div><div><h3>The code it wrote</h3>${code()}<h3>by_${S.by}</h3>${pivot(R,false)}</div></div>`+foot(R)},
+replay:{n:'4. Next file',h:'Your corrections, replayed on the next file',t:'Fixes are a list, not lost keystrokes. Switch to v2: each one is applied, skipped or brought back to you.',g:'No product we reviewed documents this whole loop. It can sit on top of any of the other three.',b:'Needs a stable row key. Worth little if files never come back.',
+ d:(R,st)=>{const n=Object.values(st).filter(s=>s[0]==='cf').length;return head([['Notebook'],['Table',1],['App']])+`<div class="files"><span>Input file</span>${ver()}<span class="sp"></span><button data-a="undo" ${hist.length?'':'disabled'}>Undo</button></div><div class="split"><div>${fx(R)}${grid(R)}${key()}</div><div><h3>${S.fix.length} corrections${n?`, ${n} to decide`:''}</h3><ul class="list">${S.fix.map(f=>{const k=f.id+f.col,s=st[k]||['no','Row not in this file'];return`<li><code>${f.id} ${f.col}: ${esc(f.old??'')||'empty'} → ${esc(f.val??'')||'empty'}</code><span class="st ${s[0]}">${esc(s[1])}</span>${s[0]==='cf'?`<span class="do"><button data-dec="mine|${k}">Keep mine</button><button data-dec="theirs|${k}">Use the file's value</button></span>`:''}</li>`}).join('')}</ul><div class="send"><b>Send it back</b><p>${n?'Decide on the open correction first.':'The reader opens the table, the corrections and the chart. They install nothing.'}</p><div class="do" style="display:flex;gap:6px;flex-wrap:wrap"><button class="pri" data-a="link" ${n?'disabled':''}>Copy link</button><button data-a="xlsx" ${n?'disabled':''}>Download .xlsx</button></div></div></div></div>`+foot(R)}}};
+function draw(focus){const{rows,st}=calc(),m=M[view];if(!cols().includes(sel.col))sel.col='units';if(!rows.some(r=>r.v.order_id===sel.id))sel.id=rows[0].v.order_id;
+ const sc=[...document.querySelectorAll('#app .scroll')].map(e=>e.scrollLeft);
+ $('#picks').innerHTML=Object.entries(M).map(([k,x])=>`<button data-view="${k}" class="${k===view?'on':''}" aria-pressed="${k===view}">${x.n}</button>`).join('');
+ $('#why').innerHTML=`<div><h2>${m.h}</h2><p>${m.t}</p></div><p><b>Good at</b>${m.g}</p><p><b>Costs</b>${m.b}</p>`;
+ $('#app').innerHTML=m.d(rows,st);document.querySelectorAll('#app .scroll').forEach((e,i)=>e.scrollLeft=sc[i]||0);
+ const cd=$('#cd');if(cd)cd.ontoggle=()=>showCode=cd.open;if(focus)$('.g .sel')?.focus()}
+function setCell(id,col,txt){if(S.der.some(d=>d.name===col)){msg=`${col} is calculated. Edit its formula in the bar above, or change units or price.`;return draw()}
+ if(col==='order_id'){msg='order_id identifies the row, so corrections depend on it. It cannot be edited here.';return draw()}
+ txt=txt.trim();let val=txt;if(NUM.includes(col)){if(txt.startsWith('=')){msg='Formulas work on a whole column. Use + Column.';return draw()}val=txt===''?null:+txt;if(Number.isNaN(val)){msg=`${col} needs a number.`;return draw()}}
+ const shown=calc().rows.find(r=>r.v.order_id===id).v[col];if((shown??'')===(val??''))return draw();
+ const old=DATA[S.ver].find(r=>r.order_id===id)[col];
+ change(val===old?`${id} ${col} is back to the value in the file.`:`Saved as a correction: ${id} ${col}. It will replay on the next file.`,()=>{S.fix=S.fix.filter(f=>!(f.id===id&&f.col===col));delete S.dec['v1'+id+col];delete S.dec['v2'+id+col];if(val!==old)S.fix.push({id,col,old,val})})}
+function edit(){const td=$('.g .sel');if(!td)return;const c=sel.col;if(c==='order_id'||S.der.some(d=>d.name===c))return setCell(sel.id,c,'');
+ const i=document.createElement('input');i.value=td.textContent;i.setAttribute('aria-label','Edit '+c);td.replaceChildren(i);i.focus();i.select();let done=false;const end=ok=>{if(done)return;done=true;const t=i.value,id=sel.id;ok?setCell(id,c,t):draw(1)};
+ i.onblur=()=>end(true);i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);if(e.key==='Escape')end(false)}}
+document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let b;
+ if(b=q('[data-view]')){history.replaceState(null,'','#'+b.dataset.view);view=b.dataset.view;adding=false;return draw()}
+ if(q('td input'))return;
+ if(b=q('td[data-id]')){const same=sel.id===b.dataset.id&&sel.col===b.dataset.c;sel={id:b.dataset.id,col:b.dataset.c};if(same)return edit();msg=S.der.some(d=>d.name===sel.col)?'This column is a formula. Change it once in the bar and every row follows.':'Click again, or press Enter, to edit this cell.';return draw(1)}
+ if(b=q('th[data-col]')){sel.col=b.dataset.col;return draw()}
+ if(b=q('[data-tab]')){tab=b.dataset.tab;return draw()}
+ if(b=q('[data-ver]')){if(b.dataset.ver===S.ver)return;const v=b.dataset.ver;return change(v==='v2'?'Version 2 loaded: two new rows, and your corrections were replayed.':'Version 1 loaded.',()=>S.ver=v)}
+ if(b=q('[data-dec]')){const[d,k]=b.dataset.dec.split('|');return change(d==='mine'?'Your value is kept.':'The value in the file is kept.',()=>S.dec[S.ver+k]=d)}
+ if(b=q('[data-del]')){const[k,x]=b.dataset.del.split(':');return change('Step removed. Undo brings it back.',()=>{if(k==='rule')S.rule=false;if(k==='der'){const used=new RegExp('\\b'+x+'\\b');S.der=S.der.filter(d=>d.name!==x&&!used.test(d.expr))}if(k==='fix'){const[i,c]=x.split('|');S.fix=S.fix.filter(f=>!(f.id===i&&f.col===c))}})}
+ if(b=q('[data-a]')){const a=b.dataset.a;if(a==='undo'&&hist.length){S=JSON.parse(hist.pop());msg='Undone.';return draw()}
+  if(a==='add'){adding=true;msg='Use column names, or Excel style: =D1*E1 becomes units * price for every row.';draw();return $('#ex').focus()}
+  if(a==='cancel'){adding=false;return draw()}if(a==='rule')return change('Region spellings merged, in one rule.',()=>S.rule=true);
+  if(a==='grid'||a==='code'){showCode=a==='code';return draw()}
+  if(a==='link')msg='Mock only: the real app would copy a link that holds the document and its results.';if(a==='xlsx')msg='Mock only: the real app would write an Excel file with the values, not the formulas.';draw()}});
+document.addEventListener('change',e=>{if(e.target.id==='by'){const v=e.target.value;change(`Summary is now by ${v}.`,()=>S.by=v)}});
+document.addEventListener('submit',e=>{e.preventDefault();try{
+ if(e.target.id==='addf'){const n=$('#nm').value.trim(),{expr,a1}=toCols($('#ex').value);if(!/^[A-Za-z_]\w*$/.test(n))throw'The name needs letters, digits or _ only.';if(cols().includes(n))throw`There is already a column called ${n}.`;parse(expr);adding=false;sel.col=n;change(a1?`Understood as ${n} = ${expr}, for every row.`:`${n} added to every row.`,()=>S.der.push({name:n,expr}))}
+ else{const d=S.der.find(d=>d.name===sel.col),x=$('#fxi').value;if(!d)return setCell(sel.id,sel.col,x);const{expr,a1}=toCols(x);const at=S.der.indexOf(d);if(S.der.slice(at).some(o=>new RegExp('\\b'+o.name+'\\b').test(expr)))throw'A column can only use columns to its left.';parse(expr);change(a1?`Understood as ${expr}, for every row.`:'Formula changed for every row.',()=>S.der[at].expr=expr)}
+}catch(x){if(typeof x!=='string')throw x;$('.msg [role=status]').textContent=x}});
+document.addEventListener('keydown',e=>{const t=e.target;if(!t.matches?.('td[data-id]'))return;const C=cols(),R=calc().rows,i=R.findIndex(r=>r.v.order_id===sel.id),j=C.indexOf(sel.col);const mv={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
+ if(mv){e.preventDefault();sel={id:R[Math.min(R.length-1,Math.max(0,i+mv[0]))].v.order_id,col:C[Math.min(C.length-1,Math.max(0,j+mv[1]))]};draw(1)}else if(e.key==='Enter'){e.preventDefault();edit()}});
+const route=()=>{const h=location.hash.slice(1);view=M[h]?h:'sheet';draw()};addEventListener('hashchange',route);
+const hot=window.claude?.hot;hot?.snapshot(()=>({S,hist,sel,tab}));const start=d=>{if(d?.S)({S,hist,sel,tab}=d);route()};hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
